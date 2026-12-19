@@ -470,7 +470,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('click',e=>{const b=e.target.closest('.pl');if(b){setPlayer(b.dataset.p);tab('p');scrollTo(0,0)}});
 let last='';try{last=localStorage.getItem('enville-player')||''}catch(e){}
 /* Live scores: paste the Apps Script web app URL (ends /exec). Leave empty to use only the data embedded above. */
-const API_URL="";
+const API_URL="https://script.google.com/macros/s/AKfycbyefdFKgpOsQmd6L9HcLvj_V5WmnIV_J4pQUCr8xHURAZhadRj9Oql4eQu9r2YmnzgsTQ/exec";
 function boot(){renderAll();tab('h');if(PL.includes(last))setPlayer(last)}
 (async function(){
  if(API_URL){
