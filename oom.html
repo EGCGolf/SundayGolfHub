@@ -340,8 +340,9 @@ mark{background:#d9b44a;color:#2b1d05;border-radius:3px;padding:0 2px}
 
 </section>
 </main></div>
+<script src="config.js"></script>
 <script>
-const DATA_CSV_URL="https://script.google.com/macros/s/AKfycbyGnv6ynE07dFmA17UqELi0fLPatdVIBfu5HrJr3gOiiWZTEDAvh9roh8JYXSdo2m8/exec";   // your Enville data address (the admin page link ending /exec)
+const DATA_CSV_URL=((window.OOM_API_URL||"").trim()||"https://script.google.com/macros/s/AKfycbyGnv6ynE07dFmA17UqELi0fLPatdVIBfu5HrJr3gOiiWZTEDAvh9roh8JYXSdo2m8/exec");  /* set in config.js; the old link is only a fallback */   // your Enville data address (the admin page link ending /exec)
 const DATA_TAB="Quarter Standings";   // leave as it is
 let LIVE_QUARTER="";   // set from the admin page ("Quarter in play"); do not edit here
 const PHOTOS={};   // winner photos load from the admin page when a quarter is opened
