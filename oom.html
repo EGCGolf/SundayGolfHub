@@ -236,7 +236,7 @@ mark{background:#d9b44a;color:#2b1d05;border-radius:3px;padding:0 2px}
 <div id="err"></div>
 <main>
 <section class="view" id="v-home" hidden>
-<section class="hero"><img class="crest" id="crest" alt="Enville Golf Club crest"><div class="ttl"><p class="kick" id="kick"></p><h1 id="h1"></h1><p class="h1b" id="h1b"></p><div class="rule"></div></div><img class="hm" id="hm" alt="Smiling golf ball mascot holding a trophy"></section>
+<section class="hero"><a href="index.html" aria-label="Sunday Golf Hub home" style="line-height:0;display:inline-block"><img class="crest" id="crest" alt="Enville Golf Club crest"></a><div class="ttl"><p class="kick" id="kick"></p><h1 id="h1"></h1><p class="h1b" id="h1b"></p><div class="rule"></div></div><img class="hm" id="hm" alt="Smiling golf ball mascot holding a trophy"></section>
 <div class="say"><div class="bubble" id="say"></div></div>
 <div class="grid" id="cards"></div>
 <p class="foot">Scores, standings and banter for the Sunday group · updated after every quarter</p>
@@ -1943,7 +1943,7 @@ function mount_player(root){
  const say=(t,m)=>{$("#say").textContent=t;$("header img").src=IMG[m||"happy"]};
  root.querySelectorAll("img[data-m]").forEach(i=>i.src=IMG[i.dataset.m]);
  const MO=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
- const fd=d=>{const m=String(d||"").match(/^(\d{4})-(\d\d)-(\d\d)/);return m?(+m[3])+" "+MO[+m[2]-1]+" "+m[1]:String(d||"")};
+ const fd=d=>{const m=String(d||"").match(/^(\d{4})-(\d\d)-(\d\d)/);return m?m[3]+"/"+m[2]+"/"+m[1].slice(2):String(d||"")};
  const cn=c=>!c?"":(c=="Highgate"||c=="Lodge")?c:"Away";
  const ord=n=>{const s=["th","st","nd","rd"],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0])};
  const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
@@ -2029,7 +2029,7 @@ function mount_courses(root){
  const say=(t,m)=>{$("#say").textContent=t;$("header img").src=IMG[m||"right"]};
  root.querySelectorAll("img[data-m]").forEach(i=>i.src=IMG[i.dataset.m]);
  const MO=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
- const fd=d=>{const m=String(d||"").match(/^(\d{4})-(\d\d)-(\d\d)/);return m?(+m[3])+" "+MO[+m[2]-1]+" "+m[1]:String(d||"")};
+ const fd=d=>{const m=String(d||"").match(/^(\d{4})-(\d\d)-(\d\d)/);return m?m[3]+"/"+m[2]+"/"+m[1].slice(2):String(d||"")};
  const cn=c=>!c?"":(c=="Highgate"||c=="Lodge")?c:"Away";
  const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
  const rounds=()=>Object.values(XD.rounds).filter(o=>per=="all"||o.q==per);
@@ -2101,7 +2101,7 @@ function mount_nines(root){
  const say=(t,m)=>{$("#say").textContent=t;$("header img").src=IMG[m||"left"]};
  root.querySelectorAll("img[data-m]").forEach(i=>i.src=IMG[i.dataset.m]);
  const MO=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
- const fd=d=>{const m=String(d||"").match(/^(\d{4})-(\d\d)-(\d\d)/);return m?(+m[3])+" "+MO[+m[2]-1]+" "+m[1]:String(d||"")};
+ const fd=d=>{const m=String(d||"").match(/^(\d{4})-(\d\d)-(\d\d)/);return m?m[3]+"/"+m[2]+"/"+m[1].slice(2):String(d||"")};
  const cn=c=>!c?"":(c=="Highgate"||c=="Lodge")?c:"Away";
  const pc=(a,b)=>b?Math.round(a/b*100)+"%":"–";
  const style=(f,b)=>!(f+b)?"":f>b*1.25?"fs":b>f*1.25?"sf":"bal";
@@ -2171,7 +2171,7 @@ function mount_weekly(root){
  const say=(t,m)=>{$("#say").textContent=t;$("header img").src=IMG[m||"down"]};
  root.querySelectorAll("img[data-m]").forEach(i=>i.src=IMG[i.dataset.m]);
  const MO=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
- const fd=d=>{const m=String(d||"").match(/^(\d{4})-(\d\d)-(\d\d)/);return m?(+m[3])+" "+MO[+m[2]-1]+" "+m[1]:String(d||"")};
+ const fd=d=>{const m=String(d||"").match(/^(\d{4})-(\d\d)-(\d\d)/);return m?m[3]+"/"+m[2]+"/"+m[1].slice(2):String(d||"")};
  const cn=c=>!c?"":(c=="Highgate"||c=="Lodge")?c:"Away";
  const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
  const COL={Highgate:"#2f9e66",Lodge:"#3b7fc4",Away:"#b8862b","":"#9aa8a0"};

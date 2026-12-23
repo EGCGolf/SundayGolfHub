@@ -227,6 +227,10 @@
     @media (prefers-reduced-motion: reduce) {
       * { transition: none !important; animation: none !important; }
     }
+  .news{margin:0 0 16px;background:#ffffff0d;border:1px solid #d9b44a66;border-radius:16px;padding:14px 16px}
+    .news small{display:block;color:#c4d0c8;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase}
+    .news h3{margin:2px 0 4px;font:700 18px Cinzel,Georgia,serif;color:#f2d98a}.news p{margin:0;white-space:pre-wrap}
+    .news a{color:#f2d98a;font-weight:700;text-decoration:none;display:inline-block;margin-top:8px}
   </style>
 </head>
 <body>
@@ -242,9 +246,11 @@
       <img class="hm" id="hm" alt="Smiling golf ball mascot holding a trophy">
     </section>
     <div class="say"><div class="bubble" id="say"></div></div>
+    <div class="news" id="news" hidden></div>
     <div class="grid" id="cards"></div>
     <p class="foot">Enville Golf Club · Sunday group · scores, stats and banter</p>
   </div>
+  <script src="config.js"></script>
   <script>
     // Links to the score form, Score Centre and Order of Merit pages (same folder, same tab)
     const SCORE_FORM_URL = "enter-score.html";
@@ -272,28 +278,36 @@
         feat: true
       },
       {
+        title: "This Quarter",
+        badge: "In play",
+        desc: "The live leaderboard, each week's results, the race to the title and the latest news.",
+        cta: "See the quarter in play",
+        url: "quarter.html",
+        img: IMG.left || ""
+      },
+      {
+        title: "Last Quarter",
+        badge: "Review",
+        desc: "The winner, the full table and every stat from the quarter just finished.",
+        cta: "Review last quarter",
+        url: "last-quarter.html",
+        img: IMG.happy || ""
+      },
+      {
         title: "Weekly Scores & Stats",
         badge: "Scoreboard",
-        desc: "View round-by-round Stableford tables, breakdowns, and player stats.",
-        cta: "View Score Center",
+        desc: "Round-by-round Stableford tables, breakdowns, and player stats.",
+        cta: "View Score Centre",
         url: SCORES_SITE_URL,
         img: IMG.up || ""
       },
       {
         title: "Order of Merit",
-        badge: "Standings",
-        desc: "Check season rankings, honours, and overall group standings.",
+        badge: "All time",
+        desc: "Hall of fame, honours and the overall standings across every quarter.",
         cta: "View Order of Merit",
         url: OOM_SITE_URL,
-        img: IMG.happy || ""
-      },
-      {
-        title: "This Quarter in Numbers",
-        badge: "Live quarter",
-        desc: "The live quarter: the race to the title, big scores, banter and photos. Updates after every round.",
-        cta: "Open this quarter",
-        url: "quarter.html",
-        img: IMG.left || ""
+        img: IMG.home || ""
       }
     ];
 
@@ -321,6 +335,17 @@
       `;
       grid.appendChild(el);
     });
+
+    // Newest announcement (set in the admin page)
+    (function(){
+      const api=(window.OOM_API_URL||"").trim(); if(!api) return;
+      const rows=t=>{const o=[];let r=[],c="",q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}else if(ch=='"')q=true;else if(ch==','){r.push(c);c=""}else if(ch=='\n'||ch=='\r'){if(ch=='\r'&&t[i+1]=='\n')i++;r.push(c);c="";o.push(r);r=[]}else c+=ch}if(c||r.length){r.push(c);o.push(r)}return o};
+      fetch(api.split("?")[0]+"?tab=Announcements&_="+Date.now()).then(r=>r.ok?r.text():"").then(t=>{
+        const a=rows(t).slice(1).filter(r=>r[0]).sort((x,y)=>x[1]<y[1]?1:x[1]>y[1]?-1:(+y[0])-(+x[0]))[0]; if(!a) return;
+        const d=a[1].slice(8,10)+"/"+a[1].slice(5,7)+"/"+a[1].slice(2,4), el=document.getElementById("news"), e=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+        el.innerHTML="<small>News from the group · "+d+"</small><h3>"+e(a[2])+"</h3><p>"+e(a[3])+"</p><a href=\"quarter.html\">Open this quarter &rarr;</a>"; el.hidden=false;
+      }).catch(()=>{});
+    })();
   </script>
 </body>
 </html>

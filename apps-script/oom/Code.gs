@@ -9,7 +9,7 @@
  *
  * Deploy: Deploy > New deployment > Web app > Execute as: Me > Who has access: Anyone
  */
-const VERSION = '1.0';
+const VERSION = '1.1';
 const TZ = 'Europe/London';
 const SEASONS = ['Winter', 'Spring', 'Summer', 'Autumn'];
 const MONTH3 = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -22,10 +22,11 @@ const HEAD = {
   'Quarter Standings': ['Quarter','Position','Player','Month 1','Month 2','Month 3','Total'],
   'Players': ['Player','Active'],
   'Settings': ['key','value'],
+  'Announcements': ['ID','Date','Title','Message'],
   'Audit': ['When','Action','Detail']
 };
-const TEXT_COLS = { 'Rounds': [3], 'Results': [2] };   // date columns kept as plain text (yyyy-mm-dd)
-const PUBLIC_TABS = ['Rounds','Results','Quarter Standings','Players','Settings'];
+const DATE_COLS = { 'Rounds': [3], 'Results': [2], 'Announcements': [2] };   // real dates, shown as dd/mm/yyyy
+const PUBLIC_TABS = ['Rounds','Results','Quarter Standings','Players','Settings','Announcements'];
 
 /* ---------- small helpers ---------- */
 function ss_() { return SpreadsheetApp.getActive(); }
@@ -48,11 +49,19 @@ function read_(name) {
   if (n < 1) return [];
   return sh.getRange(2, 1, n, w).getValues().filter(function (r) { return r.some(function (c) { return c !== '' && c !== null; }); });
 }
+function toDate_(v) {
+  if (v instanceof Date) return v;
+  const t = String(v == null ? '' : v);
+  return /^\d{4}-\d{2}-\d{2}/.test(t) ? new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10), 12)) : v;
+}
 function put_(name, rows) {
-  const sh = sheet_(name), w = HEAD[name].length, n = sh.getLastRow() - 1;
+  const sh = sheet_(name), w = HEAD[name].length, n = sh.getLastRow() - 1, dc = DATE_COLS[name] || [];
   if (n > 0) sh.getRange(2, 1, n, w).clearContent();
-  (TEXT_COLS[name] || []).forEach(function (c) { sh.getRange(2, c, Math.max(rows.length, n, 1), 1).setNumberFormat('@'); });
-  if (rows.length) sh.getRange(2, 1, rows.length, w).setValues(rows);
+  if (rows.length) {
+    const out = rows.map(function (r) { const c = r.slice(); dc.forEach(function (i) { c[i - 1] = toDate_(c[i - 1]); }); return c; });
+    sh.getRange(2, 1, rows.length, w).setValues(out);
+  }
+  dc.forEach(function (c) { sh.getRange(2, c, Math.max(rows.length, n, 1), 1).setNumberFormat('dd/mm/yyyy'); });
 }
 function audit_(action, detail) { sheet_('Audit').appendRow([Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), action, detail]); }
 
@@ -68,6 +77,10 @@ function results_() {
   });
 }
 function players_() { return read_('Players').map(function (r) { return { name: String(r[0]).trim(), active: String(r[1]).toUpperCase() !== 'N' }; }).filter(function (p) { return p.name; }); }
+function announcements_() {
+  return read_('Announcements').map(function (r) { return { id: num_(r[0]), date: iso_(r[1]), title: String(r[2]), message: String(r[3]) }; })
+    .filter(function (a) { return a.id; }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id; });
+}
 function setting_(k) { const r = read_('Settings').filter(function (x) { return x[0] === k; })[0]; return r ? String(r[1]) : ''; }
 function setSetting_(k, v) {
   const rows = read_('Settings'); let hit = false;
@@ -116,6 +129,7 @@ function state_() {
   const photos = ss_().getSheets().map(function (s) { return s.getSheetName(); }).filter(function (n) { return n.indexOf('Photo-') === 0; });
   return { ok: true, version: VERSION, live: setting_('live_quarter'), today: today_(), pot: PER_PLAYER, split: SPLIT, courses: COURSES,
     players: players_(), rounds: rounds, results: results,
+    announcements: announcements_(),
     standings: read_('Quarter Standings').map(function (r) { return { quarter: r[0], pos: num_(r[1]), player: r[2], m: [num_(r[3]), num_(r[4]), num_(r[5])], total: num_(r[6]) }; }),
     photos: photos };
 }
@@ -174,6 +188,8 @@ function doPost(e) {
       case 'deletePhoto': out = deletePhoto_(String(d.quarter || '')); break;
       case 'addPlayer': out = addPlayer_(String(d.name || '')); break;
       case 'setActive': out = setActive_(String(d.name || ''), !!d.active); break;
+      case 'addAnnouncement': out = addAnnouncement_(String(d.title || ''), String(d.message || '')); break;
+      case 'deleteAnnouncement': out = deleteAnnouncement_(num_(d.id)); break;
       case 'exportQuarter': out = exportQuarter_(String(d.quarter || '')); break;
       default: out = { ok: false, error: 'Unknown action.' };
     }
@@ -271,6 +287,23 @@ function setActive_(name, active) {
   return { ok: true };
 }
 
+function addAnnouncement_(title, message) {
+  title = title.trim(); message = message.trim();
+  if (title.length < 2 || title.length > 80) return err_('Give the announcement a title (up to 80 characters).');
+  if (message.length < 2 || message.length > 1000) return err_('Write the message (up to 1000 characters).');
+  const rows = read_('Announcements'), id = rows.reduce(function (m, r) { return Math.max(m, num_(r[0])); }, 0) + 1;
+  rows.push([id, today_(), title, message]); put_('Announcements', rows);
+  audit_('add announcement', title);
+  return { ok: true, id: id };
+}
+function deleteAnnouncement_(id) {
+  const rows = read_('Announcements'), hit = rows.filter(function (r) { return num_(r[0]) === id; })[0];
+  if (!hit) return err_('That announcement no longer exists.');
+  put_('Announcements', rows.filter(function (r) { return num_(r[0]) !== id; }));
+  audit_('delete announcement', String(hit[2]));
+  return { ok: true };
+}
+
 /* ---------- quarter workbook for checking / downloading ---------- */
 function exportQuarter_(q) {
   if (!/^(Winter|Spring|Summer|Autumn) \d{4}$/.test(q)) return err_('Choose a quarter.');
@@ -289,11 +322,11 @@ function exportQuarter_(q) {
   const dflt = out.getSheetByName('Sheet1'); if (dflt) out.deleteSheet(dflt);
   const mo = [0, 1, 2].map(function (i) { return MONTH3[(SEASONS.indexOf(q.split(' ')[0]) * 3) + i]; });
   const R = out.getSheetByName('Results'), rows = [['Round', 'Date', 'Month', 'Place', 'Player', 'Merit Points', 'Stableford', 'Course']];
-  res.forEach(function (x) { const r = inQ[x.rid]; rows.push([r.label, r.date, mo[mIdx_(r.date)], x.place, x.player, x.points, x.stb === null ? '' : x.stb, x.course]); });
-  R.getRange(1, 1, rows.length, 8).setValues(rows);
+  res.forEach(function (x) { const r = inQ[x.rid]; rows.push([r.label, toDate_(r.date), mo[mIdx_(r.date)], x.place, x.player, x.points, x.stb === null ? '' : x.stb, x.course]); });
+  R.getRange(1, 1, rows.length, 8).setValues(rows); R.getRange(2, 2, Math.max(rows.length - 1, 1), 1).setNumberFormat('dd/mm/yyyy');
   const S = out.getSheetByName('Rounds'), rr = [['Round', 'Date', 'Course', 'Players', 'Pot (players x ' + PER_PLAYER + ')', 'Points awarded', 'Check', 'Front 9 winner', 'Back 9 winner']];
-  rs.forEach(function (r, i) { const n = i + 2; rr.push([r.label, r.date, r.course, r.players, '=D' + n + '*' + PER_PLAYER, '=SUMIFS(Results!F:F,Results!A:A,A' + n + ')', '=IF(E' + n + '=F' + n + ',"OK","CHECK")', r.front, r.back]); });
-  S.getRange(1, 1, rr.length, 9).setValues(rr);
+  rs.forEach(function (r, i) { const n = i + 2; rr.push([r.label, toDate_(r.date), r.course, r.players, '=D' + n + '*' + PER_PLAYER, '=SUMIFS(Results!F:F,Results!A:A,A' + n + ')', '=IF(E' + n + '=F' + n + ',"OK","CHECK")', r.front, r.back]); });
+  S.getRange(1, 1, rr.length, 9).setValues(rr); S.getRange(2, 2, Math.max(rr.length - 1, 1), 1).setNumberFormat('dd/mm/yyyy');
   const st = standingRows_(q, rounds_(), results_(), players_()), O = out.getSheetByName('Order of Merit'), last = st.length + 1;
   const oo = [['Position', 'Player', 'Total', mo[0], mo[1], mo[2], 'Behind leader']];
   st.forEach(function (r, i) { const n = i + 2; oo.push(['=RANK(C' + n + ',$C$2:$C$' + last + ')', r[2], '=SUM(D' + n + ':F' + n + ')',
@@ -308,6 +341,7 @@ function exportQuarter_(q) {
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Enville OOM')
     .addItem('Set admin code(s)', 'setAdminCode')
+    .addItem('Convert dates to UK format (run once)', 'convertDates')
     .addItem('Recalculate the live quarter', 'recalcLive')
     .addItem('Recalculate a quarter...', 'recalcAsk')
     .addToUi();
@@ -320,6 +354,11 @@ function setAdminCode() {
   if (v.length < 6) { ui.alert('Please use at least 6 characters.'); return; }
   PropertiesService.getScriptProperties().setProperty('ADMIN_CODE', v);
   ui.alert('Saved. The admin page will now ask for this code.');
+}
+function convertDates() {
+  ss_().setSpreadsheetLocale('en_GB'); ss_().setSpreadsheetTimeZone(TZ);
+  ['Rounds', 'Results', 'Announcements'].forEach(function (n) { put_(n, read_(n)); });
+  SpreadsheetApp.getUi().alert('Done. Dates are now real dates shown as dd/mm/yyyy, and the sheet is set to the UK.');
 }
 function recalcLive() { const q = qOf_(today_()); setSetting_('live_quarter', q); rebuildQuarter_(q); SpreadsheetApp.getUi().alert('Recalculated ' + q + '.'); }
 function recalcAsk() {
