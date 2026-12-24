@@ -236,7 +236,6 @@ footer p{margin:4px auto;max-width:60ch}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}.rv{opacity:1;transform:none}}
 .crest-link{display:inline-block;line-height:0}.hide{display:none!important}
 .live #now,.live #me,.live #courses,.live #banter,.live #photos,.past #news{display:none}
-.live #monLegend{display:none}.live .bar i{background:linear-gradient(90deg,#d9b44a,#f2d98a)!important}
 .gap{display:block;font-size:12.5px;color:#c4d0c8;margin-top:1px;font-weight:600}
 .shbar{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 4px}
 .share{min-height:44px;border-radius:999px;border:1px solid #2a8f55;background:#1f6f45;color:#fff;font:700 14px Karla,system-ui,sans-serif;padding:0 18px;cursor:pointer}
@@ -279,14 +278,6 @@ footer p{margin:4px auto;max-width:60ch}
 </section>
 
 <section id="winPhoto" hidden><figure><img id="winImg" alt=""><figcaption id="winCap"></figcaption></figure></section>
-
-<section id="me">
-  <p class="eyebrow">Just for you</p>
-  <h2>Find your name</h2>
-  <p class="intro" id="whoIntro">Pick your name to see your own quarter at a glance.</p>
-  <div class="pick"><label for="who" class="cin" style="color:var(--gold2)">I am</label><select id="who" aria-label="Choose your name"></select></div>
-  <div class="card" id="meCard"></div>
-</section>
 
 <section id="table">
   <p class="eyebrow">The table</p>
@@ -358,8 +349,8 @@ footer p{margin:4px auto;max-width:60ch}
 </section>
 
 <section id="sundays">
-  <p class="eyebrow">Sunday by Sunday</p>
-  <h2 id="sunH">Every round</h2>
+  <p class="eyebrow">Every round</p>
+  <h2 id="sunH">Sunday by Sunday Results</h2>
   <p class="intro">Tap a Sunday to see the top 5, the points and who won each nine.</p>
   <div class="shbar"><button class="share" id="shLatest" type="button">Share latest result on WhatsApp</button></div>
   <div class="card" id="sunList"></div>
@@ -381,6 +372,14 @@ footer p{margin:4px auto;max-width:60ch}
   <div id="winnerSlot"></div>
   <div class="gal" id="gal"></div>
   <div class="slot"><img alt="" data-img="sad"><div><b>Got a good one?</b><p>More photos from the quarter will be added here. Send yours to the organiser.</p></div></div>
+</section>
+
+<section id="me">
+  <p class="eyebrow">Just for you</p>
+  <h2>Find your name</h2>
+  <p class="intro" id="whoIntro">Pick your name to see your own quarter at a glance.</p>
+  <div class="pick"><label for="who" class="cin" style="color:var(--gold2)">I am</label><select id="who" aria-label="Choose your name"></select></div>
+  <div class="card" id="meCard"></div>
 </section>
 
 </main>
@@ -455,7 +454,7 @@ $("monLegend").innerHTML=MONTHS.map(m=>'<span><i style="background:var(--m-'+["o
 QUIPS=genQuips(rounds,list);
 
 /* ===== nav ===== */
-const SECS=(PAGE=="live"?[["news","News"],["table","Table"],["sundays","Results"],["race","Race"],["places","Top 5s"],["nines","The 9's"],["scores","Scores"]]:[["now","Right now"],["me","Find me"],["table","Table"],["race","Race"],["places","Top 5s"],["nines","The 9's"],["courses","Courses"],["scores","Scores"],["sundays","Sundays"],["banter","Banter"],["photos","Photos"]]).filter(x=>x[0]!="news"||ANN.length);
+const SECS=(PAGE=="live"?[["news","News"],["table","Table"],["sundays","Results"],["race","Race"],["places","Top 5s"],["nines","The 9's"],["scores","Scores"]]:[["now","Right now"],["table","Table"],["race","Race"],["places","Top 5s"],["nines","The 9's"],["courses","Courses"],["scores","Scores"],["sundays","Sundays"],["banter","Banter"],["photos","Photos"],["me","Find me"]]).filter(x=>x[0]!="news"||ANN.length);
 $("navs").innerHTML=SECS.map(s=>'<a href="#'+s[0]+'" data-s="'+s[0]+'">'+s[1]+'</a>').join("");
 $("navs").addEventListener("click",e=>{const a=e.target.closest("a");if(!a)return;e.preventDefault();const t=$(a.dataset.s);if(t)t.scrollIntoView({behavior:"smooth",block:"start"})});
 function setActive(id){document.querySelectorAll(".nav a").forEach(a=>{const on=a.dataset.s==id;a.classList.toggle("on",on);if(on){const sc=$("navs");const l=a.offsetLeft-sc.clientWidth/2+a.clientWidth/2;sc.scrollTo({left:l,behavior:"smooth"})}})}
@@ -516,7 +515,7 @@ function showMe(n){
 }
 
 /* ===== leaderboard ===== */
-function gapTxt(p){if(p.i==0)return "Leader";const a=list[p.i-1],d=a.total-p.total;return d==0?"Level on points with "+first(a.name):"\u2212"+num(d)+" behind "+(a.rank==1?"1st":a.rank==2?"2nd":a.rank==3?"3rd":a.rank+"th")+(a.tied?"=":"")}
+function gapTxt(p){if(p.i==0)return "Leader";const d=list[0].total-p.total;return d==0?"Level with 1st":"\u2212"+num(d)+" behind 1st"}
 function lb(){
   const max=leader.total||1;
   $("lb").innerHTML=scorers.map(p=>{
@@ -703,7 +702,7 @@ function pageSetup(){
   $("subT").textContent=PAGE=="live"?"Order of Merit \u00B7 Quarter in play":"Order of Merit \u00B7 "+list[0].name+" \u00B7 "+num(list[0].total)+" points";
   if(PAGE=="live"){
     document.title=QSHORT+" \u00B7 Quarter in play \u00B7 Enville Golf Club";
-    $("table").after($("sundays"));$("sunH").textContent="This quarter\u2019s results";
+    $("table").after($("sundays"));
     const h=document.querySelector("#scores h2");h.textContent="Winning scores";
     const ip=document.querySelector("#scores .intro");ip.textContent="The winning Stableford score each week. 36 is level par.";
     $("clubH").parentElement.classList.add("hide");$("bigTiles").classList.add("hide");
