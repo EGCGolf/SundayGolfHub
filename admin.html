@@ -78,6 +78,17 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{color:var(--mut);tex
    <button class="btn" id="psave" style="width:100%;margin-top:14px" disabled>Upload photo</button>
    <div class="msg" id="pmsg">Pick a quarter and a photo. Large photos are shrunk automatically.</div>
    <h2 style="margin-top:20px">Photos on file</h2><div id="plist" class="fine"></div>
+   <h2 style="margin-top:26px">Page hero image</h2>
+   <p class="fine">The big picture at the top of the quarter pages. Choose the standard photo, the winner photo, or upload your own.</p>
+   <label for="hq">Quarter</label><select id="hq"></select>
+   <div class="plist" id="hmodes" style="margin-top:8px">
+    <label><input type="radio" name="hm" value="default" checked>Standard first-light photo</label>
+    <label><input type="radio" name="hm" value="winner">The winner photo</label>
+    <label><input type="radio" name="hm" value="custom">My own image</label>
+   </div>
+   <div id="hcustom" class="hide"><label for="hf">Choose an image</label><input type="file" id="hf" accept="image/*"><img id="hprev" class="hide" alt="Hero preview" style="max-width:100%;border-radius:10px;margin-top:10px"></div>
+   <button class="btn" id="hsave" style="width:100%;margin-top:14px">Save hero image</button>
+   <div class="msg" id="hmsg">Pick a quarter and a choice, then save.</div>
   </section>
 
   <section id="t-news" class="card hide"><h2>Announcements</h2>
@@ -161,7 +172,8 @@ async function delRound(id){
 function fillQ(sel,pick){$(sel).innerHTML=quarters().map(q=>'<option'+(q==pick?" selected":"")+'>'+q+'</option>').join("")}
 function showNews(){const a=S.announcements||[];$("#nList").innerHTML=a.length?a.map(x=>'<div style="padding:10px 0;border-top:1px solid #24402f"><b>'+esc(x.title)+'</b> <span class="fine">'+UKD(x.date)+'</span><div style="white-space:pre-wrap;margin:4px 0 8px">'+esc(x.message)+'</div><button class="btn red sm" data-nd="'+x.id+'">Remove</button></div>').join(""):'<p class="fine">No announcements yet.</p>'}
 function showPlayers(){$("#pl").innerHTML=S.players.slice().sort((a,b)=>b.active-a.active||a.name.localeCompare(b.name)).map(p=>'<label><input type="checkbox" data-n="'+esc(p.name)+'"'+(p.active?" checked":"")+'>'+esc(p.name)+'</label>').join("")}
-function showPhotos(){fillQ("#pq",S.live);$("#plist").innerHTML=S.photos.length?S.photos.map(n=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid #24402f"><span>'+esc(n.replace("Photo-","").replace("-"," "))+'</span><button class="btn red sm" data-pd="'+esc(n.replace("Photo-","").replace("-"," "))+'">Delete</button></div>').join(""):"No photos uploaded yet."}
+function showHero(){const q=$("#hq").value||S.live,m=(S.heroModes||{})[q]||"default";$$("#hmodes input").forEach(r=>r.checked=r.value==m);$("#hcustom").classList.toggle("hide",m!="custom")}
+function showPhotos(){fillQ("#hq",$("#hq").value||S.live);showHero();fillQ("#pq",S.live);$("#plist").innerHTML=S.photos.length?S.photos.map(n=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid #24402f"><span>'+esc(n.replace("Photo-","").replace("-"," "))+'</span><button class="btn red sm" data-pd="'+esc(n.replace("Photo-","").replace("-"," "))+'">Delete</button></div>').join(""):"No photos uploaded yet."}
 function showCheck(){
  const q=$("#cq").value||S.live,st=S.standings.filter(x=>x.quarter==q).sort((a,b)=>b.total-a.total||a.player.localeCompare(b.player));
  const mo=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],b=SEA.indexOf(q.split(" ")[0])*3;
@@ -169,7 +181,7 @@ function showCheck(){
 let dwDone=false;function dateWidgetOnce(){if(!dwDone){dwDone=true;dateWidget(12,preview)}}
 function showTab(t){$$("#tabs button[data-t]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t==t));["add","rounds","photos","news","players","check"].forEach(k=>$("#t-"+k).classList.toggle("hide",k!=t));
  if(t=="rounds"){fillQ("#rq",$("#rq").value||S.live);showRounds()}if(t=="photos")showPhotos();if(t=="news")showNews();if(t=="players")showPlayers();if(t=="check"){fillQ("#cq",$("#cq").value||S.live);showCheck()}}
-function shrink(file){return new Promise((ok,no)=>{const im=new Image,u=URL.createObjectURL(file);im.onload=()=>{let w=im.width,h=im.height,m=1400;if(Math.max(w,h)>m){const k=m/Math.max(w,h);w=Math.round(w*k);h=Math.round(h*k)}
+function shrink(file,mx){return new Promise((ok,no)=>{const im=new Image,u=URL.createObjectURL(file);im.onload=()=>{let w=im.width,h=im.height,m=mx||1400;if(Math.max(w,h)>m){const k=m/Math.max(w,h);w=Math.round(w*k);h=Math.round(h*k)}
  const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(im,0,0,w,h);let q=.85,d=c.toDataURL("image/jpeg",q);while(d.length>1300000&&q>.4){q-=.1;d=c.toDataURL("image/jpeg",q)}URL.revokeObjectURL(u);ok(d)};im.onerror=()=>no(new Error("Could not read that image"));im.src=u})}
 async function enter(){
  $("#login").classList.add("hide");$("#app").classList.remove("hide");buildForm();dateWidgetOnce();resetForm(false);showTab("add")}
@@ -185,6 +197,12 @@ document.addEventListener("click",e=>{const c=e.target.closest(".course button")
  const pd=e.target.closest("[data-pd]");if(pd&&confirm("Delete the "+pd.dataset.pd+" photo?"))call("deletePhoto",{quarter:pd.dataset.pd}).then(async()=>{await load();showPhotos()})});
 $("#np").addEventListener("input",preview);$("#save").addEventListener("click",saveRound);$("#cancel").addEventListener("click",()=>{resetForm(false);say("#amsg","Edit cancelled.")});
 $("#rq").addEventListener("change",showRounds);$("#cq").addEventListener("change",showCheck);
+let heroData="";
+$("#hq").addEventListener("change",()=>{heroData="";$("#hprev").classList.add("hide");showHero()});
+$("#hmodes").addEventListener("change",()=>{const m=document.querySelector("#hmodes input:checked").value;$("#hcustom").classList.toggle("hide",m!="custom")});
+$("#hf").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{heroData=await shrink(f,1800);$("#hprev").src=heroData;$("#hprev").classList.remove("hide");say("#hmsg","Ready ("+Math.round(heroData.length*.75/1024)+" KB). Press Save hero image.")}catch(x){say("#hmsg",x.message,"bad")}});
+$("#hsave").addEventListener("click",async()=>{const q=$("#hq").value,m=document.querySelector("#hmodes input:checked").value;$("#hsave").disabled=true;say("#hmsg","Saving…");
+ try{let r;if(m=="custom"&&heroData)r=await call("saveHero",{quarter:q,dataUrl:heroData});else r=await call("setHeroMode",{quarter:q,mode:m});if(!r.ok)throw new Error(r.error);heroData="";await load();showHero();say("#hmsg","Saved for "+q+": "+(m=="default"?"standard photo":m=="winner"?"winner photo":"your image")+". The page picks it up straight away.","ok")}catch(x){say("#hmsg",x.message,"bad")}$("#hsave").disabled=false});
 $("#pf").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{photoData=await shrink(f);$("#prev").src=photoData;$("#prev").classList.remove("hide");$("#psave").disabled=false;say("#pmsg","Ready to upload ("+Math.round(photoData.length*.75/1024)+" KB).")}catch(x){say("#pmsg",x.message,"bad")}});
 $("#psave").addEventListener("click",async()=>{$("#psave").disabled=true;say("#pmsg","Uploading…");try{const r=await call("savePhoto",{quarter:$("#pq").value,dataUrl:photoData});if(!r.ok)throw new Error(r.error);await load();showPhotos();say("#pmsg","Photo saved for "+$("#pq").value+".","ok")}catch(x){say("#pmsg",x.message,"bad")}$("#psave").disabled=false});
 $("#pl").addEventListener("change",async e=>{const c=e.target.closest("input[data-n]");if(!c)return;try{const r=await call("setActive",{name:c.dataset.n,active:c.checked});if(!r.ok)throw new Error(r.error);await load();say("#plmsg","Updated "+c.dataset.n+".","ok")}catch(x){say("#plmsg",x.message,"bad");c.checked=!c.checked}});

@@ -9,7 +9,7 @@
  *
  * Deploy: Deploy > New deployment > Web app > Execute as: Me > Who has access: Anyone
  */
-const VERSION = '1.1';
+const VERSION = '1.2';
 const TZ = 'Europe/London';
 const SEASONS = ['Winter', 'Spring', 'Summer', 'Autumn'];
 const MONTH3 = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -81,6 +81,10 @@ function announcements_() {
   return read_('Announcements').map(function (r) { return { id: num_(r[0]), date: iso_(r[1]), title: String(r[2]), message: String(r[3]) }; })
     .filter(function (a) { return a.id; }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id; });
 }
+function heroModes_() {
+  const o = {}; read_('Settings').forEach(function (r) { if (String(r[0]).indexOf('hero_') === 0) o[String(r[0]).slice(5)] = String(r[1]); });
+  return o;
+}
 function setting_(k) { const r = read_('Settings').filter(function (x) { return x[0] === k; })[0]; return r ? String(r[1]) : ''; }
 function setSetting_(k, v) {
   const rows = read_('Settings'); let hit = false;
@@ -131,7 +135,9 @@ function state_() {
     players: players_(), rounds: rounds, results: results,
     announcements: announcements_(),
     standings: read_('Quarter Standings').map(function (r) { return { quarter: r[0], pos: num_(r[1]), player: r[2], m: [num_(r[3]), num_(r[4]), num_(r[5])], total: num_(r[6]) }; }),
-    photos: photos };
+    photos: photos,
+    heroes: ss_().getSheets().map(function (s) { return s.getSheetName(); }).filter(function (n) { return n.indexOf('Hero-') === 0; }),
+    heroModes: heroModes_() };
 }
 function csv_(vals) {
   return vals.map(function (row) {
@@ -142,7 +148,7 @@ function csv_(vals) {
   }).join('\n');
 }
 function csvTab_(name) {
-  const ok = PUBLIC_TABS.indexOf(name) > -1 || name.indexOf('Photo-') === 0;
+  const ok = PUBLIC_TABS.indexOf(name) > -1 || name.indexOf('Photo-') === 0 || name.indexOf('Hero-') === 0;
   if (!ok) return ContentService.createTextOutput('').setMimeType(ContentService.MimeType.CSV);
   const sh = ss_().getSheetByName(name);
   if (!sh || sh.getLastRow() < 1) return ContentService.createTextOutput('').setMimeType(ContentService.MimeType.CSV);
@@ -188,6 +194,9 @@ function doPost(e) {
       case 'deletePhoto': out = deletePhoto_(String(d.quarter || '')); break;
       case 'addPlayer': out = addPlayer_(String(d.name || '')); break;
       case 'setActive': out = setActive_(String(d.name || ''), !!d.active); break;
+      case 'saveHero': out = saveHero_(String(d.quarter || ''), String(d.dataUrl || '')); break;
+      case 'setHeroMode': out = setHeroMode_(String(d.quarter || ''), String(d.mode || '')); break;
+      case 'deleteHero': out = deleteHero_(String(d.quarter || '')); break;
       case 'addAnnouncement': out = addAnnouncement_(String(d.title || ''), String(d.message || '')); break;
       case 'deleteAnnouncement': out = deleteAnnouncement_(num_(d.id)); break;
       case 'exportQuarter': out = exportQuarter_(String(d.quarter || '')); break;
@@ -262,6 +271,32 @@ function savePhoto_(q, dataUrl) {
   sh.getRange(1, 1, 1, 1).setValues([['photo']]);
   sh.getRange(2, 1, parts.length, 1).setValues(parts);
   audit_('save photo', q);
+  return { ok: true };
+}
+function heroTab_(q) { return 'Hero-' + q.replace(' ', '-'); }
+function saveHero_(q, dataUrl) {
+  if (!/^(Winter|Spring|Summer|Autumn) \d{4}$/.test(q)) return err_('Choose a quarter.');
+  const m = dataUrl.match(/^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/);
+  if (!m) return err_('The image must be a JPEG.');
+  if (m[1].length > 1500000) return err_('That image is too large. Try a smaller one.');
+  const name = heroTab_(q); let sh = ss_().getSheetByName(name);
+  if (!sh) sh = ss_().insertSheet(name); else sh.clear();
+  const parts = []; for (let i = 0; i < m[1].length; i += 40000) parts.push([m[1].slice(i, i + 40000)]);
+  sh.getRange(1, 1, 1, 1).setValues([['hero']]); sh.getRange(2, 1, parts.length, 1).setValues(parts);
+  setSetting_('hero_' + q, 'custom'); audit_('save hero image', q);
+  return { ok: true };
+}
+function setHeroMode_(q, mode) {
+  if (!/^(Winter|Spring|Summer|Autumn) \d{4}$/.test(q)) return err_('Choose a quarter.');
+  if (['default', 'winner', 'custom'].indexOf(mode) < 0) return err_('Unknown choice.');
+  if (mode === 'custom' && !ss_().getSheetByName(heroTab_(q))) return err_('Upload an image first.');
+  setSetting_('hero_' + q, mode); audit_('hero image', q + ' ' + mode);
+  return { ok: true };
+}
+function deleteHero_(q) {
+  const sh = ss_().getSheetByName(heroTab_(q)); if (sh) ss_().deleteSheet(sh);
+  if (setting_('hero_' + q) === 'custom') setSetting_('hero_' + q, 'default');
+  audit_('delete hero image', q);
   return { ok: true };
 }
 function deletePhoto_(q) {
