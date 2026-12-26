@@ -9,7 +9,7 @@
  *
  * Deploy: Deploy > New deployment > Web app > Execute as: Me > Who has access: Anyone
  */
-const VERSION = '1.2';
+const VERSION = '1.4';
 const TZ = 'Europe/London';
 const SEASONS = ['Winter', 'Spring', 'Summer', 'Autumn'];
 const MONTH3 = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -17,15 +17,16 @@ const SPLIT = [45, 25, 15, 10, 5];     // % of the pot for places 1..5
 const PER_PLAYER = 100;                // points in the pot per player who played
 const COURSES = ['Highgate', 'Lodge'];
 const HEAD = {
-  'Rounds': ['Round ID','Quarter','Date','Course','Players','Pot','Points Paid','Round Label','Notes','Front 9 Winner','Back 9 Winner'],
+  'Rounds': ['Round ID','Quarter','Date','Course','Players','Pot','Points Paid','Round Label','Notes','Front 9 Winner','Back 9 Winner','Team Side Winners'],
   'Results': ['Round ID','Date','Place','Player','Merit Points','Stableford','Course'],
   'Quarter Standings': ['Quarter','Position','Player','Month 1','Month 2','Month 3','Total'],
   'Players': ['Player','Active'],
   'Settings': ['key','value'],
   'Announcements': ['ID','Date','Title','Message'],
+  'Payouts': ['Round ID','Date','Prize','Player','Amount','Paid'],
   'Audit': ['When','Action','Detail']
 };
-const DATE_COLS = { 'Rounds': [3], 'Results': [2], 'Announcements': [2] };   // real dates, shown as dd/mm/yyyy
+const DATE_COLS = { 'Rounds': [3], 'Results': [2], 'Announcements': [2], 'Payouts': [2] };   // real dates, shown as dd/mm/yyyy
 const PUBLIC_TABS = ['Rounds','Results','Quarter Standings','Players','Settings','Announcements'];
 
 /* ---------- small helpers ---------- */
@@ -56,6 +57,7 @@ function toDate_(v) {
 }
 function put_(name, rows) {
   const sh = sheet_(name), w = HEAD[name].length, n = sh.getLastRow() - 1, dc = DATE_COLS[name] || [];
+  sh.getRange(1, 1, 1, w).setValues([HEAD[name]]);
   if (n > 0) sh.getRange(2, 1, n, w).clearContent();
   if (rows.length) {
     const out = rows.map(function (r) { const c = r.slice(); dc.forEach(function (i) { c[i - 1] = toDate_(c[i - 1]); }); return c; });
@@ -68,7 +70,7 @@ function audit_(action, detail) { sheet_('Audit').appendRow([Utilities.formatDat
 function rounds_() {
   return read_('Rounds').map(function (r) {
     return { id: num_(r[0]), quarter: String(r[1]), date: iso_(r[2]), course: String(r[3]), players: r[4] === '' ? null : num_(r[4]),
-      pot: r[5] === '' ? null : num_(r[5]), paid: r[6] === '' ? null : num_(r[6]), label: String(r[7]), notes: String(r[8]), front: String(r[9]), back: String(r[10]) };
+      pot: r[5] === '' ? null : num_(r[5]), paid: r[6] === '' ? null : num_(r[6]), label: String(r[7]), notes: String(r[8]), front: String(r[9]), back: String(r[10]), team: String(r[11] || '') };
   }).filter(function (r) { return r.id; });
 }
 function results_() {
@@ -80,6 +82,12 @@ function players_() { return read_('Players').map(function (r) { return { name: 
 function announcements_() {
   return read_('Announcements').map(function (r) { return { id: num_(r[0]), date: iso_(r[1]), title: String(r[2]), message: String(r[3]) }; })
     .filter(function (a) { return a.id; }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id; });
+}
+function prefixed_(p) { const o = {}; read_('Settings').forEach(function (r) { if (String(r[0]).indexOf(p) === 0) o[String(r[0]).slice(p.length)] = String(r[1]); }); return o; }
+function champions_() {
+  const o = {}, n = prefixed_('champnote_'), c = prefixed_('champion_');
+  Object.keys(c).forEach(function (q) { o[q] = { player: c[q], note: n[q] || '' }; });
+  return o;
 }
 function heroModes_() {
   const o = {}; read_('Settings').forEach(function (r) { if (String(r[0]).indexOf('hero_') === 0) o[String(r[0]).slice(5)] = String(r[1]); });
@@ -94,20 +102,29 @@ function setSetting_(k, v) {
 }
 
 /* ---------- standings ---------- */
-function standingRows_(q, rounds, results, players) {
+function standingRows_(q, rounds, results, players, champ) {
   const inQ = {}; rounds.forEach(function (r) { if (r.quarter === q) inQ[r.id] = r; });
   const tot = {};
   results.forEach(function (x) { const r = inQ[x.rid]; if (!r) return; const t = tot[x.player] = tot[x.player] || [0, 0, 0]; t[mIdx_(r.date)] += x.points; });
   players.forEach(function (p) { if (p.active && !tot[p.name]) tot[p.name] = [0, 0, 0]; });
   const names = Object.keys(tot).sort(function (a, b) { return sum_(tot[b]) - sum_(tot[a]) || a.localeCompare(b); });
-  return names.map(function (n) {
+  const rows = names.map(function (n) {
     const s = sum_(tot[n]), pos = 1 + names.filter(function (x) { return sum_(tot[x]) > s; }).length;
     return [q, pos, n, tot[n][0], tot[n][1], tot[n][2], s];
   });
+  // a tie for first: the admin names the winner, who goes first and takes position 1
+  if (champ && rows.length > 1 && rows[0][6] > 0) {
+    const top = rows[0][6], leaders = rows.filter(function (r) { return r[6] === top; });
+    const ci = rows.findIndex(function (r) { return r[2] === champ && r[6] === top; });
+    if (leaders.length > 1 && ci > 0) { const c = rows.splice(ci, 1)[0]; rows.unshift(c); leaders.forEach(function (r) { if (r !== c) r[1] = 2; }); }
+  }
+  return rows;
 }
+function champion_(q) { return setting_('champion_' + q); }
+function delSetting_(k) { put_('Settings', read_('Settings').filter(function (r) { return r[0] !== k; })); }
 function rebuildQuarter_(q) {
   const keep = read_('Quarter Standings').filter(function (r) { return r[0] !== q; });
-  put_('Quarter Standings', keep.concat(standingRows_(q, rounds_(), results_(), players_())));
+  put_('Quarter Standings', keep.concat(standingRows_(q, rounds_(), results_(), players_(), champion_(q))));
 }
 function relabel_(q) {
   const rows = read_('Rounds'), mine = rows.filter(function (r) { return r[1] === q; }).sort(function (a, b) { return iso_(a[2]) < iso_(b[2]) ? -1 : 1; });
@@ -137,7 +154,7 @@ function state_() {
     standings: read_('Quarter Standings').map(function (r) { return { quarter: r[0], pos: num_(r[1]), player: r[2], m: [num_(r[3]), num_(r[4]), num_(r[5])], total: num_(r[6]) }; }),
     photos: photos,
     heroes: ss_().getSheets().map(function (s) { return s.getSheetName(); }).filter(function (n) { return n.indexOf('Hero-') === 0; }),
-    heroModes: heroModes_() };
+    heroModes: heroModes_(), champions: champions_(), photoUrls: prefixed_('photourl_'), heroUrls: prefixed_('herourl_') };
 }
 function csv_(vals) {
   return vals.map(function (row) {
@@ -168,12 +185,15 @@ function doGet(e) {
 
 /* ---------- admin (POST) ---------- */
 function checkCode_(code) {
-  const cache = CacheService.getScriptCache();
-  const fails = num_(cache.get('fails'));
-  if (fails >= 8) return 'Too many wrong codes. Please wait 15 minutes and try again.';
-  const set = (PropertiesService.getScriptProperties().getProperty('ADMIN_CODE') || '').split(',').map(function (s) { return s.trim(); }).filter(String);
+  // No hard lock-out (so nobody can lock the real admin out). Wrong codes just get slower and slower.
+  const cache = CacheService.getScriptCache(), fails = num_(cache.get('fails'));
+  const set = (PropertiesService.getScriptProperties().getProperty('ADMIN_CODE') || '').split(',').map(function (x) { return x.trim(); }).filter(String);
   if (!set.length) return 'The admin code has not been set yet. In the Google Sheet use the Enville OOM menu > Set admin code.';
-  if (set.indexOf(String(code || '').trim()) < 0) { cache.put('fails', String(fails + 1), 900); return 'Wrong admin code.'; }
+  if (set.indexOf(String(code || '').trim()) < 0) {
+    cache.put('fails', String(fails + 1), 600);
+    Utilities.sleep(Math.min(1000 * (fails + 1), 6000));
+    return 'Wrong admin code.';
+  }
   cache.remove('fails');
   return true;
 }
@@ -194,6 +214,16 @@ function doPost(e) {
       case 'deletePhoto': out = deletePhoto_(String(d.quarter || '')); break;
       case 'addPlayer': out = addPlayer_(String(d.name || '')); break;
       case 'setActive': out = setActive_(String(d.name || ''), !!d.active); break;
+      case 'getMoney': out = getMoney_(); break;
+      case 'saveMoneyConfig': out = saveMoneyConfig_(d); break;
+      case 'setPaid': out = setPaid_(num_(d.roundId), String(d.prize || ''), String(d.player || ''), !!d.paid); break;
+      case 'settlePlayer': out = settlePlayer_(String(d.player || '')); break;
+      case 'setChampion': out = setChampion_(String(d.quarter || ''), String(d.player || ''), String(d.note || '')); break;
+      case 'clearChampion': out = clearChampion_(String(d.quarter || '')); break;
+      case 'setPhotoUrl': out = setUrl_('photourl_', String(d.quarter || ''), String(d.url || ''), false); break;
+      case 'clearPhotoUrl': out = clearUrl_('photourl_', String(d.quarter || '')); break;
+      case 'setHeroUrl': out = setUrl_('herourl_', String(d.quarter || ''), String(d.url || ''), true); break;
+      case 'clearHeroUrl': out = clearUrl_('herourl_', String(d.quarter || '')); break;
       case 'saveHero': out = saveHero_(String(d.quarter || ''), String(d.dataUrl || '')); break;
       case 'setHeroMode': out = setHeroMode_(String(d.quarter || ''), String(d.mode || '')); break;
       case 'deleteHero': out = deleteHero_(String(d.quarter || '')); break;
@@ -229,7 +259,7 @@ function saveRound_(r) {
     if (sf > prev) return err_('Place ' + (i + 1) + ' has more Stableford points than the place above. Check the order.');
     prev = sf; pl[i] = { player: nm, stb: sf };
   }
-  const f9 = String(r.front || '').trim(), b9 = String(r.back || '').trim();
+  const f9 = String(r.front || '').trim(), b9 = String(r.back || '').trim(), team = String(r.team || '').trim().slice(0, 80);
   if (f9 && names.indexOf(f9) < 0) return err_('Front 9 winner is not in the player list.');
   if (b9 && names.indexOf(b9) < 0) return err_('Back 9 winner is not in the player list.');
   const rounds = read_('Rounds'), id0 = num_(r.id);
@@ -239,13 +269,14 @@ function saveRound_(r) {
   if (id0 && !oldRow) return err_('That round no longer exists.');
   const id = id0 || (rounds.reduce(function (m, x) { return Math.max(m, num_(x[0])); }, 0) + 1);
   const q = qOf_(date), pts = payout_(n);
-  const newRound = [id, q, date, course, n, n * PER_PLAYER, sum_(pts), '', String(r.notes || '').trim().slice(0, 200), f9, b9];
+  const newRound = [id, q, date, course, n, n * PER_PLAYER, sum_(pts), '', String(r.notes || '').trim().slice(0, 200), f9, b9, team];
   const keepR = rounds.filter(function (x) { return num_(x[0]) !== id; });
   put_('Rounds', keepR.concat([newRound]));
   const keepP = read_('Results').filter(function (x) { return num_(x[0]) !== id; });
   put_('Results', keepP.concat(pl.map(function (p, i) { return [id, date, i + 1, p.player, pts[i], p.stb, course]; })));
   const touched = [q]; if (oldRow && oldRow[1] !== q) touched.push(String(oldRow[1]));
   touched.forEach(function (t) { relabel_(t); rebuildQuarter_(t); });
+  rebuildPayouts_();
   const label = rounds_().filter(function (x) { return x.id === id; })[0].label;
   audit_(oldRow ? 'edit round' : 'add round', label + ' ' + q + ' ' + date + ' ' + course + ' ' + n + ' players');
   return { ok: true, id: id, label: label, quarter: q, pot: n * PER_PLAYER, points: pts, replaced: !!oldRow };
@@ -255,7 +286,7 @@ function deleteRound_(id) {
   if (!row) return err_('That round no longer exists.');
   put_('Rounds', rounds.filter(function (x) { return num_(x[0]) !== id; }));
   put_('Results', read_('Results').filter(function (x) { return num_(x[0]) !== id; }));
-  relabel_(String(row[1])); rebuildQuarter_(String(row[1]));
+  relabel_(String(row[1])); rebuildQuarter_(String(row[1])); rebuildPayouts_();
   audit_('delete round', row[7] + ' ' + row[1] + ' ' + iso_(row[2]));
   return { ok: true };
 }
@@ -271,6 +302,40 @@ function savePhoto_(q, dataUrl) {
   sh.getRange(1, 1, 1, 1).setValues([['photo']]);
   sh.getRange(2, 1, parts.length, 1).setValues(parts);
   audit_('save photo', q);
+  return { ok: true };
+}
+function setChampion_(q, player, note) {
+  if (!/^(Winter|Spring|Summer|Autumn) \d{4}$/.test(q)) return err_('Choose a quarter.');
+  const rows = read_('Quarter Standings').filter(function (r) { return r[0] === q; }).sort(function (a, b) { return num_(b[6]) - num_(a[6]); });
+  if (!rows.length || num_(rows[0][6]) <= 0) return err_('There are no points in ' + q + ' yet.');
+  const top = num_(rows[0][6]), leaders = rows.filter(function (r) { return num_(r[6]) === top; }).map(function (r) { return String(r[2]); });
+  if (leaders.length < 2) return err_('Nobody is tied for first in ' + q + '. ' + leaders[0] + ' leads outright.');
+  if (leaders.indexOf(player) < 0) return err_('The winner must be one of the tied players: ' + leaders.join(', ') + '.');
+  setSetting_('champion_' + q, player); setSetting_('champnote_' + q, note.trim().slice(0, 120));
+  rebuildQuarter_(q); audit_('set champion', q + ' ' + player);
+  return { ok: true, leaders: leaders };
+}
+function clearChampion_(q) {
+  delSetting_('champion_' + q); delSetting_('champnote_' + q); rebuildQuarter_(q); audit_('clear champion', q);
+  return { ok: true };
+}
+function driveId_(u) {
+  u = u.trim(); let m = u.match(/\/d\/([A-Za-z0-9_-]{20,})/) || u.match(/[?&]id=([A-Za-z0-9_-]{20,})/) || u.match(/^([A-Za-z0-9_-]{25,})$/);
+  return m ? m[1] : '';
+}
+function setUrl_(prefix, q, url, isHero) {
+  if (!/^(Winter|Spring|Summer|Autumn) \d{4}$/.test(q)) return err_('Choose a quarter.');
+  const id = driveId_(url);
+  if (!id) return err_('That does not look like a Google Drive link. In Drive: right-click the photo > Share > Anyone with the link > Copy link.');
+  setSetting_(prefix + q, 'https://drive.google.com/thumbnail?id=' + id + '&sz=w1600');
+  if (isHero) setSetting_('hero_' + q, 'custom');
+  audit_(prefix + 'set', q);
+  return { ok: true };
+}
+function clearUrl_(prefix, q) {
+  delSetting_(prefix + q);
+  if (prefix === 'herourl_' && setting_('hero_' + q) === 'custom' && !ss_().getSheetByName(heroTab_(q))) setSetting_('hero_' + q, 'default');
+  audit_(prefix + 'clear', q);
   return { ok: true };
 }
 function heroTab_(q) { return 'Hero-' + q.replace(' ', '-'); }
@@ -302,6 +367,7 @@ function deleteHero_(q) {
 function deletePhoto_(q) {
   const sh = ss_().getSheetByName(photoTab_(q));
   if (sh) { ss_().deleteSheet(sh); audit_('delete photo', q); }
+  delSetting_('photourl_' + q);
   return { ok: true };
 }
 function addPlayer_(name) {
@@ -339,6 +405,56 @@ function deleteAnnouncement_(id) {
   return { ok: true };
 }
 
+/* ---------- money: entry fees and who is owed what (admin only) ---------- */
+const MONEY_DEFAULT = { fee: 2, front: 0.5, back: 0.5, team: 0.5, winner: 0.5, from: '2027-01-01' };
+function moneyCfg_() {
+  const c = {};
+  Object.keys(MONEY_DEFAULT).forEach(function (k) { const v = setting_('money_' + k); c[k] = v === '' ? MONEY_DEFAULT[k] : (k === 'from' ? v : num_(v)); });
+  return c;
+}
+function rebuildPayouts_() {
+  const cfg = moneyCfg_(), paid = {};
+  read_('Payouts').forEach(function (r) { paid[num_(r[0]) + '|' + r[2] + '|' + r[3]] = String(r[5]).toUpperCase() === 'Y'; });
+  const res = results_(), rows = [];
+  rounds_().filter(function (r) { return r.date >= cfg.from && r.players; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (r) {
+    const win = res.filter(function (x) { return x.rid === r.id && x.place === 1; })[0];
+    [['Overall winner', win ? win.player : '', cfg.winner], ['Front 9', r.front, cfg.front], ['Back 9', r.back, cfg.back], ['Team side', r.team, cfg.team]].forEach(function (p) {
+      const amt = Math.round(p[2] * r.players * 100) / 100;
+      if (amt > 0) rows.push([r.id, r.date, p[0], p[1] || '', amt, paid[r.id + '|' + p[0] + '|' + (p[1] || '')] ? 'Y' : 'N']);
+    });
+  });
+  put_('Payouts', rows);
+}
+function getMoney_() {
+  const cfg = moneyCfg_(), rs = {}; rounds_().forEach(function (r) { rs[r.id] = r; });
+  const pay = read_('Payouts').map(function (r) { const rd = rs[num_(r[0])] || {}; return { roundId: num_(r[0]), round: rd.label || '', quarter: rd.quarter || '', date: iso_(r[1]), prize: String(r[2]), player: String(r[3]), amount: num_(r[4]), paid: String(r[5]).toUpperCase() === 'Y' }; });
+  const owed = {}; let unassigned = 0, collected = 0;
+  pay.forEach(function (p) { collected += p.amount; if (p.paid) return; if (p.player) owed[p.player] = (owed[p.player] || 0) + p.amount; else unassigned += p.amount; });
+  return { ok: true, config: cfg, payouts: pay, owed: Object.keys(owed).sort().map(function (n) { return { player: n, amount: Math.round(owed[n] * 100) / 100 }; }), unassigned: Math.round(unassigned * 100) / 100, collected: Math.round(collected * 100) / 100 };
+}
+function saveMoneyConfig_(d) {
+  const o = {}; ['fee', 'front', 'back', 'team', 'winner'].forEach(function (k) { o[k] = Math.round(num_(d[k]) * 100) / 100; });
+  if (['fee', 'front', 'back', 'team', 'winner'].some(function (k) { return o[k] < 0 || o[k] > 50; })) return err_('Amounts must be between 0 and 50.');
+  if (o.front + o.back + o.team + o.winner > o.fee + 0.001) return err_('The prizes add up to more than the entry fee.');
+  const from = String(d.from || '').slice(0, 10); if (!validDate_(from)) return err_('Choose the date money tracking starts.');
+  Object.keys(o).forEach(function (k) { setSetting_('money_' + k, String(o[k])); }); setSetting_('money_from', from);
+  rebuildPayouts_(); audit_('money settings', JSON.stringify(o) + ' from ' + from);
+  return getMoney_();
+}
+function setPaid_(roundId, prize, player, paid) {
+  const rows = read_('Payouts'); let hit = false;
+  rows.forEach(function (r) { if (num_(r[0]) === roundId && r[2] === prize && String(r[3]) === player) { r[5] = paid ? 'Y' : 'N'; hit = true; } });
+  if (!hit) return err_('That payout no longer exists.');
+  put_('Payouts', rows); audit_(paid ? 'paid' : 'unpaid', prize + ' ' + player);
+  return getMoney_();
+}
+function settlePlayer_(player) {
+  const rows = read_('Payouts'); let n = 0;
+  rows.forEach(function (r) { if (String(r[3]) === player && String(r[5]).toUpperCase() !== 'Y') { r[5] = 'Y'; n++; } });
+  put_('Payouts', rows); audit_('settle', player + ' (' + n + ')');
+  return getMoney_();
+}
+
 /* ---------- quarter workbook for checking / downloading ---------- */
 function exportQuarter_(q) {
   if (!/^(Winter|Spring|Summer|Autumn) \d{4}$/.test(q)) return err_('Choose a quarter.');
@@ -362,7 +478,7 @@ function exportQuarter_(q) {
   const S = out.getSheetByName('Rounds'), rr = [['Round', 'Date', 'Course', 'Players', 'Pot (players x ' + PER_PLAYER + ')', 'Points awarded', 'Check', 'Front 9 winner', 'Back 9 winner']];
   rs.forEach(function (r, i) { const n = i + 2; rr.push([r.label, toDate_(r.date), r.course, r.players, '=D' + n + '*' + PER_PLAYER, '=SUMIFS(Results!F:F,Results!A:A,A' + n + ')', '=IF(E' + n + '=F' + n + ',"OK","CHECK")', r.front, r.back]); });
   S.getRange(1, 1, rr.length, 9).setValues(rr); S.getRange(2, 2, Math.max(rr.length - 1, 1), 1).setNumberFormat('dd/mm/yyyy');
-  const st = standingRows_(q, rounds_(), results_(), players_()), O = out.getSheetByName('Order of Merit'), last = st.length + 1;
+  const st = standingRows_(q, rounds_(), results_(), players_(), champion_(q)), O = out.getSheetByName('Order of Merit'), last = st.length + 1;
   const oo = [['Position', 'Player', 'Total', mo[0], mo[1], mo[2], 'Behind leader']];
   st.forEach(function (r, i) { const n = i + 2; oo.push(['=RANK(C' + n + ',$C$2:$C$' + last + ')', r[2], '=SUM(D' + n + ':F' + n + ')',
     '=SUMIFS(Results!$F:$F,Results!$E:$E,$B' + n + ',Results!$C:$C,D$1)', '=SUMIFS(Results!$F:$F,Results!$E:$E,$B' + n + ',Results!$C:$C,E$1)', '=SUMIFS(Results!$F:$F,Results!$E:$E,$B' + n + ',Results!$C:$C,F$1)', '=C' + n + '-MAX($C$2:$C$' + last + ')']); });
@@ -377,6 +493,8 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Enville OOM')
     .addItem('Set admin code(s)', 'setAdminCode')
     .addItem('Convert dates to UK format (run once)', 'convertDates')
+    .addItem('Turn on monthly backups', 'enableBackups')
+    .addItem('Back up now', 'backupMenu')
     .addItem('Recalculate the live quarter', 'recalcLive')
     .addItem('Recalculate a quarter...', 'recalcAsk')
     .addToUi();
@@ -386,10 +504,26 @@ function setAdminCode() {
   const r = ui.prompt('Admin code(s)', 'Type the code the admin page will ask for. For more than one admin, separate codes with commas. Use something that is not easy to guess.', ui.ButtonSet.OK_CANCEL);
   if (r.getSelectedButton() !== ui.Button.OK) return;
   const v = r.getResponseText().trim();
-  if (v.length < 6) { ui.alert('Please use at least 6 characters.'); return; }
+  if (v.length < 8) { ui.alert('Please use at least 8 characters.'); return; }
   PropertiesService.getScriptProperties().setProperty('ADMIN_CODE', v);
   ui.alert('Saved. The admin page will now ask for this code.');
 }
+function backupNow() {
+  const f = DriveApp.getFileById(ss_().getId()), name = ss_().getName(), it = DriveApp.getFoldersByName('Enville Golf Backups');
+  const folder = it.hasNext() ? it.next() : DriveApp.createFolder('Enville Golf Backups');
+  f.makeCopy(name + ' backup ' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), folder);
+  const files = [], fi = folder.getFiles();
+  while (fi.hasNext()) { const x = fi.next(); if (x.getName().indexOf(name + ' backup ') === 0) files.push(x); }
+  files.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
+  files.slice(12).forEach(function (x) { x.setTrashed(true); });
+}
+function enableBackups() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'backupNow') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('backupNow').timeBased().onMonthDay(1).atHour(3).create();
+  backupNow();
+  SpreadsheetApp.getUi().alert('Done. A copy was saved now and another will be saved on the 1st of every month, in the Drive folder "Enville Golf Backups". The latest 12 copies are kept.');
+}
+function backupMenu() { backupNow(); SpreadsheetApp.getUi().alert('A backup copy was saved in the Drive folder "Enville Golf Backups".'); }
 function convertDates() {
   ss_().setSpreadsheetLocale('en_GB'); ss_().setSpreadsheetTimeZone(TZ);
   ['Rounds', 'Results', 'Announcements'].forEach(function (n) { put_(n, read_(n)); });

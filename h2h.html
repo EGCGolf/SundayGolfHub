@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Head to head · Enville Golf Club</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Karla:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/site.css"><link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14271e">
+<link rel="icon" type="image/png" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sunday Golf">
+</head>
+<body><div class="wrap"><div id="hd"></div><div id="app"><div class="card"><p class="mute">Loading…</p></div></div></div>
+<script src="config.js"></script><script src="assets/site.js"></script>
+<script>
+(async function(){
+ EG.header("Head to head","Pick any two players and compare them","h2h.html");
+ let S;try{S=await EG.state()}catch(e){return EG.fail(e.message)}
+ const SC=await EG.scores(),E=EG.esc,N=EG.num,fd=EG.fd;
+ const rounds={};S.rounds.forEach(r=>rounds[r.id]=r);
+ const names=[...new Set(S.players.map(p=>p.name).concat(S.results.map(x=>x.player)).concat((SC||[]).map(r=>r.p)))].sort();
+ const live=S.standings.filter(x=>x.quarter==S.live&&x.total>0).sort((a,b)=>a.pos-b.pos||b.total-a.total).map(x=>x.player);
+ let A=live[0]||names[0],B=live[1]||names[1];
+ try{const sa=localStorage.getItem("egc-h2h-a"),sb=localStorage.getItem("egc-h2h-b");if(names.includes(sa))A=sa;if(names.includes(sb))B=sb}catch(e){}
+ const opt=sel=>names.map(n=>'<option'+(n==sel?" selected":"")+">"+E(n)+"</option>").join("");
+ document.getElementById("app").innerHTML='<div class="card"><div class="row2"><div><label for="a">Player one</label><select id="a">'+opt(A)+'</select></div><div><label for="b">Player two</label><select id="b">'+opt(B)+'</select></div></div></div><div id="out"></div>';
+ const merit=p=>{const o={rounds:0,wins:0,top5:0,pts:0,best:0,titles:0};S.results.forEach(x=>{if(x.player!=p||!rounds[x.rid])return;o.top5++;o.pts+=x.points;if(x.place==1)o.wins++;if(x.points>o.best)o.best=x.points});
+  const fin=S.standings.filter(x=>EG.qkey(x.quarter)<EG.qkey(S.live)&&x.total>0);const qs={};fin.forEach(x=>{(qs[x.quarter]=qs[x.quarter]||[]).push(x)});Object.keys(qs).forEach(q=>{const t=qs[q].sort((a,b)=>a.pos-b.pos)[0];qs[q].filter(x=>x.pos==1).forEach(x=>{if(x.player==p)o.titles++})});return o};
+ const sc=p=>{const a=(SC||[]).filter(r=>r.p==p).sort((x,y)=>x.d<y.d?-1:1),t=a.map(r=>r.t),av=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:0;return{a,n:a.length,avg:av(t),best:t.length?Math.max(...t):0,f:av(a.map(r=>r.f)),b:av(a.map(r=>r.b)),l5:t.slice(-5)}};
+ const f1=n=>(Math.round(n*10)/10).toFixed(1);
+ function row(lab,x,y,fmt,low){fmt=fmt||(v=>N(v));const better=x==y?0:((x>y)!=!!low)?1:2;return '<div class="vs"><div class="a '+(better==1?"win":better==2?"lose":"")+'">'+fmt(x)+'</div><div class="lab">'+lab+'</div><div class="b '+(better==2?"win":better==1?"lose":"")+'">'+fmt(y)+"</div></div>"}
+ function draw(){
+  A=document.getElementById("a").value;B=document.getElementById("b").value;try{localStorage.setItem("egc-h2h-a",A);localStorage.setItem("egc-h2h-b",B)}catch(e){}
+  const out=document.getElementById("out");if(A==B){out.innerHTML='<div class="card"><p class="mute">Choose two different players.</p></div>';return}
+  const ma=merit(A),mb=merit(B),sa=sc(A),sb=sc(B);let h='';
+  h+='<div class="card"><div class="vs" style="border:0"><div class="a" style="font-size:22px;color:var(--gold2)">'+E(A)+'</div><div class="lab">v</div><div class="b" style="font-size:22px;color:var(--gold2)">'+E(B)+'</div></div>';
+  h+='<h2 style="margin-top:6px">Order of Merit</h2><p class="sub">Every Sunday on record</p>'+row("Round wins",ma.wins,mb.wins)+row("Top-5 finishes",ma.top5,mb.top5)+row("Quarter titles",ma.titles,mb.titles)+row("Merit points",ma.pts,mb.pts)+row("Best single week",ma.best,mb.best)+'</div>';
+  if(SC){
+   const da={};sa.a.forEach(r=>da[r.d]=r);const shared=sb.a.filter(r=>da[r.d]).map(r=>({d:r.d,a:da[r.d],b:r}));
+   let wa=0,wb=0,tie=0;shared.forEach(s=>{if(s.a.t>s.b.t)wa++;else if(s.a.t<s.b.t)wb++;else tie++});
+   h+='<div class="card"><h2>On the course</h2><p class="sub">From the scores people have submitted</p>'+row("Rounds played",sa.n,sb.n)+row("Average score",sa.avg,sb.avg,f1)+row("Best round",sa.best,sb.best)+row("Front 9 average",sa.f,sb.f,f1)+row("Back 9 average",sa.b,sb.b,f1)+
+    '<div class="vs"><div class="a"><span class="spark">'+EG.spark(sa.l5)+'</span></div><div class="lab">Last 5 rounds</div><div class="b" style="text-align:left">'+EG.spark(sb.l5)+"</div></div></div>";
+   h+='<div class="card"><h2>Head to head</h2><p class="sub">'+shared.length+' '+(shared.length==1?"Sunday":"Sundays")+' when both played</p>';
+   if(shared.length){h+=row("Won more points than the other",wa,wb)+'<p class="note">Level on points: '+tie+'</p><table style="margin-top:10px"><tr><th class="l">Date</th><th>'+E(A.split(" ")[0])+'</th><th>'+E(B.split(" ")[0])+'</th></tr>'+shared.slice(-10).reverse().map(s=>'<tr><td class="l">'+fd(s.d)+'</td><td>'+(s.a.t>s.b.t?"<b>"+s.a.t+"</b>":s.a.t)+'</td><td>'+(s.b.t>s.a.t?"<b>"+s.b.t+"</b>":s.b.t)+"</td></tr>").join("")+"</table>"}
+   else h+='<p class="mute">They have not played on the same Sunday in the scores collected so far.</p>';
+   h+="</div>";
+  }else h+='<div class="card"><p class="mute">Add SCORES_API_URL to config.js to include round-by-round scores.</p></div>';
+  out.innerHTML=h}
+ document.getElementById("a").addEventListener("change",draw);document.getElementById("b").addEventListener("change",draw);draw();
+})();
+</script><script>if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})</script>
+</body></html>

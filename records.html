@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Records · Enville Golf Club</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Karla:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/site.css"><link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14271e">
+<link rel="icon" type="image/png" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sunday Golf">
+</head>
+<body><div class="wrap"><div id="hd"></div><div id="app"><div class="card"><p class="mute">Loading the record books…</p></div></div></div>
+<script src="config.js"></script><script src="assets/site.js"></script>
+<script>
+(async function(){
+ EG.header("Records","The best of every Sunday on record","records.html");
+ let S;try{S=await EG.state()}catch(e){return EG.fail(e.message)}
+ const SC=await EG.scores(),E=EG.esc,N=EG.num,fd=EG.fd;
+ const rounds=S.rounds.filter(r=>r.players).slice().sort((a,b)=>a.date<b.date?-1:1),byR={};rounds.forEach(r=>byR[r.id]=r);
+ const res=S.results.filter(x=>byR[x.rid]);
+ const wins={},top5={},nine={},run={};let cur="",len=0,best={};
+ res.forEach(x=>{top5[x.player]=(top5[x.player]||0)+1;if(x.place==1)wins[x.player]=(wins[x.player]||0)+1});
+ rounds.forEach(r=>{[r.front,r.back].forEach(n=>{if(n)nine[n]=(nine[n]||0)+1});
+  const w=res.find(x=>x.rid==r.id&&x.place==1);const p=w?w.player:"";if(p&&p==cur)len++;else{cur=p;len=p?1:0}
+  if(p&&len>(best[p]||0))best[p]=len});
+ // quarter titles (finished quarters only)
+ const live=S.live,titles={},qrows=[];
+ const qs=[...new Set(S.standings.map(x=>x.quarter))].filter(q=>EG.qkey(q)<EG.qkey(live));
+ qs.forEach(q=>{const st=S.standings.filter(x=>x.quarter==q&&x.total>0).sort((a,b)=>a.pos-b.pos||b.total-a.total);if(!st.length)return;const top=st.filter(x=>x.pos==1);top.forEach(x=>titles[x.player]=(titles[x.player]||0)+1);st.slice(0,1).forEach(x=>qrows.push({k:x.player,v:N(x.total),note:q,n:x.total}))});
+ qrows.sort((a,b)=>b.n-a.n);
+ const hauls=res.slice().sort((a,b)=>b.points-a.points||(a.date<b.date?-1:1)).slice(0,5).map(x=>({k:x.player,v:N(x.points),note:fd(byR[x.rid].date)+" · "+byR[x.rid].course+" · "+byR[x.rid].players+" players"}));
+ const bestStb=res.filter(x=>x.stb!=null).slice().sort((a,b)=>b.stb-a.stb||(byR[a.rid].date<byR[b.rid].date?-1:1)).slice(0,5).map(x=>({k:x.player,v:x.stb,note:fd(byR[x.rid].date)+" · "+byR[x.rid].course}));
+ const big=rounds.slice().sort((a,b)=>b.players-a.players).slice(0,3).map(r=>({k:fd(r.date),v:r.players,note:r.course+" · "+N(r.players*100)+" points on offer"}));
+ const small=rounds.slice().sort((a,b)=>a.players-b.players).slice(0,3).map(r=>({k:fd(r.date),v:r.players,note:r.course}));
+ const fromTo=rounds.length?fd(rounds[0].date)+" to "+fd(rounds[rounds.length-1].date):"";
+ let h='<div class="tiles"><div class="tile"><span>Sundays on record</span><b>'+rounds.length+'</b><small>since '+(rounds.length?fd(rounds[0].date):"")+'</small></div><div class="tile"><span>Merit points paid</span><b>'+N(res.reduce((s,x)=>s+x.points,0))+'</b></div><div class="tile"><span>Different winners</span><b>'+Object.keys(wins).length+'</b></div><div class="tile"><span>Quarter titles</span><b>'+qrows.length+'</b><small>played to a finish</small></div></div>';
+ h+='<div class="grid two">';
+ h+=EG.card("Most round wins","Won the Sunday outright",EG.list(EG.ranked(wins,5)));
+ h+=EG.card("Most top-5 finishes","Points scored in the most rounds",EG.list(EG.ranked(top5,5)));
+ h+=EG.card("Quarter titles","Order of Merit winners",EG.list(EG.ranked(titles,5)));
+ h+=EG.card("Longest winning run","Sundays won in a row",EG.list(EG.ranked(best,5)));
+ h+=EG.card("Biggest single-week haul","Most merit points in one round",EG.list(hauls));
+ h+=EG.card("Biggest quarter wins","Highest winning totals",EG.list(qrows.slice(0,5)));
+ if(bestStb.length)h+=EG.card("Best Stableford score","Top-5 results, 36 is level par",EG.list(bestStb));
+ h+=EG.card("Who's won the 9's","Front and back 9 wins combined",EG.list(EG.ranked(nine,5)));
+ h+=EG.card("Biggest fields","Most players on a Sunday",EG.list(big));
+ h+=EG.card("Smallest fields","Fewest players on a Sunday",EG.list(small));
+ h+='</div>';
+ if(SC&&SC.length){
+  const bt=SC.slice().sort((a,b)=>b.t-a.t||(a.d<b.d?-1:1)).slice(0,5).map(r=>({k:r.p,v:r.t,note:fd(r.d)+" · "+r.c})),
+   bf=SC.slice().sort((a,b)=>b.f-a.f||(a.d<b.d?-1:1)).slice(0,5).map(r=>({k:r.p,v:r.f,note:fd(r.d)+" · "+r.c})),
+   bb=SC.slice().sort((a,b)=>b.b-a.b||(a.d<b.d?-1:1)).slice(0,5).map(r=>({k:r.p,v:r.b,note:fd(r.d)+" · "+r.c}));
+  const by={};SC.forEach(r=>(by[r.p]=by[r.p]||[]).push(r.t));
+  const avg=Object.keys(by).filter(p=>by[p].length>=5).reduce((o,p)=>{o[p]=Math.round(by[p].reduce((s,x)=>s+x,0)/by[p].length*10)/10;return o},{});
+  const played=Object.keys(by).reduce((o,p)=>{o[p]=by[p].length;return o},{});
+  const first=SC.map(r=>r.d).sort()[0];
+  h+='<h2 style="margin:22px 0 4px">From every submitted score</h2><p class="mute" style="margin:0 0 10px">All players, not just the top 5. Scores have been collected since '+fd(first)+'.</p><div class="grid two">';
+  h+=EG.card("Best round","Highest Stableford total",EG.list(bt))+EG.card("Best front 9","Highest front 9",EG.list(bf))+EG.card("Best back 9","Highest back 9",EG.list(bb))+EG.card("Best average","Minimum 5 rounds",EG.list(EG.ranked(avg,5)))+EG.card("Most rounds played","Turned up the most",EG.list(EG.ranked(played,5)));
+  h+='</div>';
+ }
+ document.getElementById("app").innerHTML=h;
+})();
+</script><script>if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})</script>
+</body></html>

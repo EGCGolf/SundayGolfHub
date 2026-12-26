@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Year in review · Enville Golf Club</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Karla:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/site.css"><link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14271e">
+<link rel="icon" type="image/png" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sunday Golf">
+</head>
+<body><div class="wrap"><div id="hd"></div><div id="app"><div class="card"><p class="mute">Loading…</p></div></div></div>
+<script src="config.js"></script><script src="assets/site.js"></script>
+<script>
+(async function(){
+ EG.header("Year in review","The whole year: four quarters, one champion","year.html");
+ let S;try{S=await EG.state()}catch(e){return EG.fail(e.message)}
+ const E=EG.esc,N=EG.num,fd=EG.fd,SEA=EG.SEA;
+ const years=[...new Set(S.rounds.filter(r=>r.players).map(r=>+r.date.slice(0,4)))].sort((a,b)=>b-a);
+ if(!years.length)return EG.fail("No rounds yet.");
+ let Y=years[0];try{const y=+(new URLSearchParams(location.search).get("y")||0);if(years.includes(y))Y=y}catch(e){}
+ document.getElementById("app").innerHTML='<div class="card"><label for="yr">Year</label><select id="yr">'+years.map(y=>"<option"+(y==Y?" selected":"")+">"+y+"</option>").join("")+'</select></div><div id="out"></div>';
+ const rounds={};S.rounds.forEach(r=>rounds[r.id]=r);
+ function draw(){
+  Y=+document.getElementById("yr").value;
+  const qn=SEA.map(s=>s+" "+Y),rs=S.rounds.filter(r=>r.players&&r.date.slice(0,4)==Y),ids={};rs.forEach(r=>ids[r.id]=r);
+  const res=S.results.filter(x=>ids[x.rid]);
+  const tot={};S.standings.filter(x=>qn.includes(x.quarter)).forEach(x=>{(tot[x.player]=tot[x.player]||[0,0,0,0])[qn.indexOf(x.quarter)]=x.total});
+  const rows=Object.keys(tot).map(p=>({p,q:tot[p],t:tot[p].reduce((s,x)=>s+x,0)})).filter(x=>x.t>0).sort((a,b)=>b.t-a.t||a.p.localeCompare(b.p));
+  rows.forEach(r=>{r.pos=1+rows.filter(x=>x.t>r.t).length});
+  const livey=S.live&&+S.live.split(" ")[1]==Y,done=!livey||false,champ=rows[0],tie=rows.filter(x=>x.t==(champ?champ.t:-1)).length>1;
+  let h="";
+  if(champ)h+='<div class="card champ"><p class="sub" style="text-transform:uppercase;letter-spacing:.12em">'+Y+(S.live&&EG.qkey(S.live)<=Y*4+3&&livey?" · so far":"")+' Order of Merit '+(livey?"leader":"champion")+'</p><h1 style="font-size:30px;margin:4px 0">'+(tie?E(rows.filter(x=>x.t==champ.t).map(x=>x.p).join(" & ")):E(champ.p))+'</h1><p class="mute" style="margin:0">'+N(champ.t)+' merit points across the year'+(tie?". Level at the top: the organisers decide the winner.":rows[1]?" · "+N(champ.t-rows[1].t)+" clear of "+E(rows[1].p):"")+"</p></div>";
+  // quarter winners
+  h+='<div class="card"><h2>Quarter winners</h2><div class="qcards">'+qn.map((q,i)=>{const st=S.standings.filter(x=>x.quarter==q&&x.total>0).sort((a,b)=>a.pos-b.pos||b.total-a.total),w=st[0],inplay=q==S.live;
+   return '<div class="qc"><img src="assets/mascot-'+SEA[i].toLowerCase()+'.webp" alt="">'+'<small>'+SEA[i]+(inplay?" · in play":"")+'</small>'+(w?"<b>"+E(w.player)+"</b><small>"+N(w.total)+" points</small>":'<small>No rounds yet</small>')+"</div>"}).join("")+"</div></div>";
+  // headline numbers
+  const wins={},top5={},nine={},nf={},nb={},crs={};res.forEach(x=>{top5[x.player]=(top5[x.player]||0)+1;if(x.place==1)wins[x.player]=(wins[x.player]||0)+1});
+  rs.forEach(r=>{crs[r.course]=(crs[r.course]||0)+1;if(r.front){nf[r.front]=(nf[r.front]||0)+1}if(r.back){nb[r.back]=(nb[r.back]||0)+1}});
+  const hall=res.slice().sort((a,b)=>b.points-a.points)[0],bst=res.filter(x=>x.stb!=null).sort((a,b)=>b.stb-a.stb)[0];
+  const avgField=rs.length?rs.reduce((s,r)=>s+r.players,0)/rs.length:0;
+  h+='<div class="tiles"><div class="tile"><span>Sundays played</span><b>'+rs.length+"</b></div><div class=\"tile\"><span>Average field</span><b>"+avgField.toFixed(1)+"</b><small>players</small></div><div class=\"tile\"><span>Points paid out</span><b>"+N(res.reduce((s,x)=>s+x.points,0))+"</b></div><div class=\"tile\"><span>Players on the board</span><b>"+rows.length+"</b></div>"+
+   (hall?'<div class="tile"><span>Biggest week</span><b>'+N(hall.points)+"</b><small>"+E(hall.player)+" · "+fd(ids[hall.rid].date)+"</small></div>":"")+(bst?'<div class="tile"><span>Best score</span><b>'+bst.stb+"</b><small>"+E(bst.player)+" · "+fd(ids[bst.rid].date)+"</small></div>":"")+
+   '<div class="tile"><span>Highgate</span><b>'+(crs.Highgate||0)+'</b><small>Sundays</small></div><div class="tile"><span>Lodge</span><b>'+(crs.Lodge||0)+"</b><small>Sundays</small></div></div>";
+  // annual table
+  h+='<div class="card"><h2>The year\'s Order of Merit</h2><p class="sub">Merit points from all four quarters added together</p><div style="overflow-x:auto"><table style="margin-top:8px"><tr><th>#</th><th class="l">Player</th>'+SEA.map(s=>"<th>"+s.slice(0,3)+"</th>").join("")+"<th>Total</th></tr>"+
+   rows.map(r=>"<tr><td>"+r.pos+(rows.filter(x=>x.t==r.t).length>1?"=":"")+'</td><td class="l">'+E(r.p)+"</td>"+r.q.map(v=>"<td>"+(v?N(v):"–")+"</td>").join("")+"<td><b>"+N(r.t)+"</b></td></tr>").join("")+"</table></div></div>";
+  h+='<div class="grid two">'+EG.card("Most round wins","Sundays won in "+Y,EG.list(EG.ranked(wins,5)))+EG.card("Most top-5 finishes","Rounds in the points",EG.list(EG.ranked(top5,5)))+EG.card("Front 9 wins","Won the front 9",EG.list(EG.ranked(nf,5)))+EG.card("Back 9 wins","Won the back 9",EG.list(EG.ranked(nb,5)))+"</div>";
+  document.getElementById("out").innerHTML=h}
+ document.getElementById("yr").addEventListener("change",draw);draw();
+})();
+</script><script>if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})</script>
+</body></html>
