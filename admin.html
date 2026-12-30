@@ -102,6 +102,15 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{color:var(--mut);tex
     <label for="hu">Or a Google Drive link (faster)</label><input type="text" id="hu" placeholder="https://drive.google.com/file/d/..."></div>
    <button class="btn" id="hsave" style="width:100%;margin-top:14px">Save hero image</button>
    <div class="msg" id="hmsg">Pick a quarter and a choice, then save.</div>
+   <h2 style="margin-top:28px">Photo gallery</h2>
+   <p class="fine">Players can add photos from the quarter pages. They wait here for you: approve to show them to everyone, or delete. You also get an email when one arrives.</p>
+   <div id="gpend"></div>
+   <h2 style="margin-top:18px">Add a photo yourself</h2>
+   <label for="gq">Quarter</label><select id="gq"></select>
+   <label for="gf">Photo</label><input type="file" id="gf" accept="image/*">
+   <label for="gc">Caption (optional)</label><input type="text" id="gc" maxlength="120">
+   <button class="btn" id="gadd" style="width:100%;margin-top:12px" disabled>Add to the gallery</button><div class="msg" id="gmsg" hidden></div>
+   <h2 style="margin-top:18px">In the gallery</h2><label for="gfq">Quarter</label><select id="gfq"></select><div id="gdone"></div>
   </section>
 
   <section id="t-scores" class="card hide"><h2>Submitted scores</h2>
@@ -229,7 +238,7 @@ function showNews(){const a=S.announcements||[];$("#nList").innerHTML=a.length?a
 function showPlayers(){$("#pl").innerHTML=S.players.slice().sort((a,b)=>b.active-a.active||a.name.localeCompare(b.name)).map(p=>'<label><input type="checkbox" data-n="'+esc(p.name)+'"'+(p.active?" checked":"")+'>'+esc(p.name)+'</label>').join("")}
 function showUrlList(){const u=Object.keys(S.photoUrls||{});const box=$("#plist");
  if(u.length){if(!S.photos.length)box.innerHTML="";box.insertAdjacentHTML("beforeend",u.map(q=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid #24402f"><span>'+esc(q)+' (Drive link)</span><button class="btn red sm" data-pud="'+esc(q)+'">Remove</button></div>').join(""))}}
-function showPhotos(){showPhotos0();showUrlList()}
+function showPhotos(){showPhotos0();showUrlList();loadGallery()}
 function showHero(){const q=$("#hq").value||S.live,m=(S.heroModes||{})[q]||"default";$$("#hmodes input").forEach(r=>r.checked=r.value==m);$("#hcustom").classList.toggle("hide",m!="custom")}
 function showPhotos0(){fillQ("#hq",$("#hq").value||S.live);showHero();fillQ("#pq",S.live);$("#plist").innerHTML=S.photos.length?S.photos.map(n=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid #24402f"><span>'+esc(n.replace("Photo-","").replace("-"," "))+'</span><button class="btn red sm" data-pd="'+esc(n.replace("Photo-","").replace("-"," "))+'">Delete</button></div>').join(""):"No photos uploaded yet."}
 function showChamp(q){
@@ -323,6 +332,19 @@ $("#hsave").addEventListener("click",async()=>{const q=$("#hq").value,m=document
  try{let r;if(m=="custom"&&$("#hu").value.trim())r=await call("setHeroUrl",{quarter:q,url:$("#hu").value});else if(m=="custom"&&heroData)r=await call("saveHero",{quarter:q,dataUrl:heroData});else r=await call("setHeroMode",{quarter:q,mode:m});if(!r.ok)throw new Error(r.error);heroData="";$("#hu").value="";await load();showHero();say("#hmsg","Saved for "+q+": "+(m=="default"?"standard photo":m=="winner"?"winner photo":"your image")+". The page picks it up straight away.","ok")}catch(x){say("#hmsg",x.message,"bad")}$("#hsave").disabled=false});
 $("#pusave").addEventListener("click",async()=>{try{const r=await call("setPhotoUrl",{quarter:$("#pq").value,url:$("#pu").value});if(!r.ok)throw new Error(r.error);await load();$("#pu").value="";showPhotos();say("#pmsg","Drive link saved for "+$("#pq").value+".","ok")}catch(x){say("#pmsg",x.message,"bad")}});
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-pud]");if(!b||!confirm("Remove the Drive link for "+b.dataset.pud+"?"))return;try{const r=await call("clearPhotoUrl",{quarter:b.dataset.pud});if(!r.ok)throw new Error(r.error);await load();showPhotos()}catch(x){say("#pmsg",x.message,"bad")}});
+let GALL=[],galData="";
+const gThumb=(id,w)=>"https://drive.google.com/thumbnail?id="+id+"&sz=w"+w;
+async function loadGallery(){try{const r=await call("getGallery");if(!r.ok)throw new Error(r.error);GALL=r.items;drawGallery()}catch(x){say("#gmsg",x.message,"bad")}}
+function cardG(g,p){return '<div style="display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #24402f"><img src="'+gThumb(g.file,200)+'" alt="" style="width:84px;height:84px;object-fit:cover;border-radius:10px;flex:none;background:#0b1912"><div style="flex:1;min-width:0"><b>'+esc(g.quarter)+'</b><div class="fine">'+esc(g.caption||"No caption")+(g.name?" · by "+esc(g.name):"")+" · "+UKD(g.date)+'</div><div style="margin-top:6px;display:flex;gap:8px">'+(p?'<button class="btn sm" data-ga="'+g.id+'">Approve</button>':"")+'<button class="btn red sm" data-gd="'+g.id+'">Delete</button></div></div></div>'}
+function drawGallery(){const pend=GALL.filter(g=>g.status=="pending");
+ $("#gpend").innerHTML=pend.length?'<b style="color:var(--gold2)">Waiting for approval ('+pend.length+")</b>"+pend.map(g=>cardG(g,true)).join(""):'<p class="fine">Nothing is waiting for approval.</p>';
+ fillQ("#gq",$("#gq").value||S.live);fillQ("#gfq",$("#gfq").value||S.live);
+ const done=GALL.filter(g=>g.status=="approved"&&g.quarter==$("#gfq").value);$("#gdone").innerHTML=done.length?done.map(g=>cardG(g,false)).join(""):'<p class="fine">No approved photos for this quarter yet.</p>'}
+$("#gfq").addEventListener("change",drawGallery);
+$("#gf").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{galData=await shrink(f,1400);$("#gadd").disabled=false;say("#gmsg","Ready ("+Math.round(galData.length*.75/1024)+" KB).")}catch(x){say("#gmsg",x.message,"bad")}});
+$("#gadd").addEventListener("click",async()=>{$("#gadd").disabled=true;say("#gmsg","Uploading…");try{const r=await call("adminAddPhoto",{quarter:$("#gq").value,dataUrl:galData,name:"",caption:$("#gc").value});if(!r.ok)throw new Error(r.error);galData="";$("#gf").value="";$("#gc").value="";await loadGallery();say("#gmsg","Added to the gallery.","ok")}catch(x){say("#gmsg",x.message,"bad");$("#gadd").disabled=false}});
+document.addEventListener("click",async e=>{const a=e.target.closest("[data-ga]"),d=e.target.closest("[data-gd]");if(!a&&!d)return;
+ try{if(a){const r=await call("approvePhoto",{id:+a.dataset.ga});if(!r.ok)throw new Error(r.error)}else{if(!confirm("Delete this photo?"))return;const r=await call("deleteGalleryPhoto",{id:+d.dataset.gd});if(!r.ok)throw new Error(r.error)}await loadGallery()}catch(x){say("#gmsg",x.message,"bad")}});
 $("#pf").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{photoData=await shrink(f);$("#prev").src=photoData;$("#prev").classList.remove("hide");$("#psave").disabled=false;say("#pmsg","Ready to upload ("+Math.round(photoData.length*.75/1024)+" KB).")}catch(x){say("#pmsg",x.message,"bad")}});
 $("#psave").addEventListener("click",async()=>{$("#psave").disabled=true;say("#pmsg","Uploading…");try{const r=await call("savePhoto",{quarter:$("#pq").value,dataUrl:photoData});if(!r.ok)throw new Error(r.error);await load();showPhotos();say("#pmsg","Photo saved for "+$("#pq").value+".","ok")}catch(x){say("#pmsg",x.message,"bad")}$("#psave").disabled=false});
 $("#pl").addEventListener("change",async e=>{const c=e.target.closest("input[data-n]");if(!c)return;try{const r=await call("setActive",{name:c.dataset.n,active:c.checked});if(!r.ok)throw new Error(r.error);await load();say("#plmsg","Updated "+c.dataset.n+".","ok")}catch(x){say("#plmsg",x.message,"bad");c.checked=!c.checked}});

@@ -247,6 +247,13 @@ footer p{margin:4px auto;max-width:60ch}
 .share.alt{background:transparent;color:#7ee2a8}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#0b1912;color:#faf6ea;border:1px solid #d9b44a;border-radius:12px;padding:11px 16px;font:600 14px Karla,system-ui,sans-serif;max-width:90vw;display:none;z-index:99;text-align:center}
 .mv{font-weight:700}.mv.up{color:#7ee2a8}.mv.dn{color:#ff9b9b}
+.ggrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}@media(min-width:600px){.ggrid{grid-template-columns:repeat(3,1fr)}}
+.gp{margin:0}.gp button{padding:0;border:0;background:none;display:block;width:100%;cursor:pointer}.gp img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block;border:1px solid #d9b44a44;background:#0b1912}.gp figcaption{font-size:12.5px;color:#c4d0c8;margin-top:4px;line-height:1.3}
+.upm{position:fixed;inset:0;background:#000c;z-index:100;display:grid;place-items:center;padding:16px}.upm[hidden]{display:none}.upm .box{background:#10241a;border:2px solid #6b4423;border-radius:16px;padding:18px;width:min(460px,100%);max-height:92vh;overflow:auto}
+.upm h3{margin:0 0 4px;font:700 20px Cinzel,Georgia,serif;color:#d9b44a}.upm label{display:block;font-weight:700;color:#f2d98a;margin:12px 0 5px;font-size:14px}.upm input[type=text],.upm input[type=file]{width:100%;min-height:46px;font:inherit;font-size:16px;color:#faf6ea;background:#1b3328;border:1px solid #3a5a49;border-radius:10px;padding:8px 10px}
+.upm .b2{display:flex;gap:10px;margin-top:16px}.upm .b2 button{flex:1;min-height:48px;border-radius:12px;font:700 16px Karla,sans-serif;cursor:pointer;border:0}.upm #upGo{background:#d9b44a;color:#1a1a10}.upm #upGo:disabled{opacity:.5}.upm #upX{background:#1b3328;color:#f2d98a;border:1px solid #6b4423}
+.upm #upPrev{max-width:100%;max-height:200px;border-radius:10px;margin-top:10px;display:none}.upm #upM{margin-top:12px;color:#c4d0c8;font-size:14px}.upm #upM.ok{color:#7ee2a8}.upm #upM.bad{color:#ff9b9b}
+.lbx{position:fixed;inset:0;background:#000e;z-index:100;display:grid;place-items:center;align-content:center;padding:12px;cursor:pointer}.lbx img{max-width:100%;max-height:80vh;border-radius:10px}.lbx p{color:#faf6ea;text-align:center;margin:10px 0 0}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#14271e">
@@ -381,7 +388,15 @@ footer p{margin:4px auto;max-width:60ch}
   <h2 id="photoH">The quarter in pictures</h2>
   <div id="winnerSlot"></div>
   <div class="gal" id="gal"></div>
-  <div class="slot"><img alt="" data-img="sad"><div><b>Got a good one?</b><p>More photos from the quarter will be added here. Send yours to the organiser.</p></div></div>
+  <div class="slot"><img alt="" data-img="sad"><div><b>Got a good one?</b><p>Add yours in the photo gallery below.</p></div></div>
+</section>
+
+<section id="gallery">
+  <p class="eyebrow">Shared by the group</p>
+  <h2>Photo gallery</h2>
+  <p class="intro">Photos from the quarter, sent in by the group. Got one? Add it and it will appear once it has been approved.</p>
+  <div class="shbar"><button class="share" id="addPhoto" type="button">Add a photo</button></div>
+  <div class="ggrid" id="ggrid"></div>
 </section>
 
 <section id="me">
@@ -394,6 +409,11 @@ footer p{margin:4px auto;max-width:60ch}
 
 </main>
 
+<div class="upm" id="upm" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="upT"><h3 id="upT">Add a photo</h3><p class="note" style="margin:0" id="upQ"></p>
+ <label for="upF">Photo</label><input type="file" id="upF" accept="image/*"><img id="upPrev" alt="Preview">
+ <label for="upN">Your name (optional)</label><input type="text" id="upN" maxlength="40" autocomplete="name">
+ <label for="upC">Caption (optional)</label><input type="text" id="upC" maxlength="120">
+ <div class="b2"><button type="button" id="upX">Cancel</button><button type="button" id="upGo" disabled>Send photo</button></div><div id="upM">It will show in the gallery once the organiser has approved it.</div></div></div>
 <div id="toast" role="status"></div>
 <footer>
   <a class="crest-link" href="index.html" aria-label="Sunday Golf Hub home"><img alt="Enville Golf Club crest" data-img="logo"></a>
@@ -417,7 +437,7 @@ document.querySelectorAll("[data-img]").forEach(i=>{if(IMG[i.dataset.img])i.src=
 const PHOTOS=[
   {src:"@hero",cap:"First light on round 1",sub:"04/10/26 · 8:04am"}
 ];
-let QUIPS=[],ANN=[];
+let QUIPS=[],ANN=[],GAL=[];
 function newsHTML(){return ANN.map(a=>'<div class="news-card"><h3>'+esc(a.title)+'</h3><time>'+fd(a.date)+'</time><p>'+esc(a.message)+'</p></div>').join("")}
 /* STAT_DATA_START */
 let DATA=null;
@@ -472,7 +492,7 @@ $("monLegend").innerHTML=MONTHS.map(m=>'<span><i style="background:var(--m-'+["o
 QUIPS=genQuips(rounds,list);
 
 /* ===== nav ===== */
-const SECS=(PAGE=="live"?[["news","News"],["table","Table"],["sundays","Results"],["race","Race"],["places","Top 5s"],["nines","The 9's"],["scores","Scores"]]:[["now","Right now"],["table","Table"],["race","Race"],["places","Top 5s"],["nines","The 9's"],["courses","Courses"],["scores","Scores"],["sundays","Sundays"],["banter","Banter"],["photos","Photos"],["me","Find me"]]).filter(x=>x[0]!="news"||ANN.length);
+const SECS=(PAGE=="live"?[["news","News"],["table","Table"],["sundays","Results"],["race","Race"],["places","Top 5s"],["nines","The 9's"],["scores","Scores"],["gallery","Photos"]]:[["now","Right now"],["table","Table"],["race","Race"],["places","Top 5s"],["nines","The 9's"],["courses","Courses"],["scores","Scores"],["sundays","Sundays"],["banter","Banter"],["photos","Photos"],["gallery","Gallery"],["me","Find me"]]).filter(x=>x[0]!="news"||ANN.length);
 $("navs").innerHTML=SECS.map(s=>'<a href="#'+s[0]+'" data-s="'+s[0]+'">'+s[1]+'</a>').join("");
 $("navs").addEventListener("click",e=>{const a=e.target.closest("a");if(!a)return;e.preventDefault();const t=$(a.dataset.s);if(t)t.scrollIntoView({behavior:"smooth",block:"start"})});
 function setActive(id){document.querySelectorAll(".nav a").forEach(a=>{const on=a.dataset.s==id;a.classList.toggle("on",on);if(on){const sc=$("navs");const l=a.offsetLeft-sc.clientWidth/2+a.clientWidth/2;sc.scrollTo({left:l,behavior:"smooth"})}})}
@@ -718,6 +738,23 @@ function shareLb(){let t="\u{1F3C6} *Enville Sunday Order of Merit*\n"+QSHORT+" 
 function shareRound(n){const r=rounds.find(x=>x.n==n);if(!r)return;let t="\u26F3 *Round "+r.n+" \u00B7 "+fd(r.date)+"*\n"+r.course+" \u00B7 "+r.players+" players \u00B7 "+num(r.players*100)+" points\n\n";
   r.places.forEach(p=>{t+=p.pos+". "+p.player+" \u2013 "+p.stb+" pts \u00B7 "+num(p.merit)+"\n"});
   if(r.front)t+="\nFront 9: "+r.front;if(r.back)t+=(r.front?" \u00B7 ":"\n")+"Back 9: "+r.back;waOpen(t+"\n\n"+pageUrl())}
+function gThumb(id,w){return "https://drive.google.com/thumbnail?id="+id+"&sz=w"+w}
+function openLbx(g){const d=document.createElement("div");d.className="lbx";d.innerHTML='<img alt="" src="'+gThumb(g.file,1600)+'">'+((g.caption||g.name)?'<p>'+esc(g.caption||"")+(g.name?(g.caption?" \u00B7 ":"")+"by "+esc(g.name):"")+'</p>':"");d.onclick=()=>d.remove();document.body.appendChild(d)}
+function shrinkImg(file,mx){return new Promise((ok,no)=>{const im=new Image,u=URL.createObjectURL(file);im.onload=()=>{let w=im.width,h=im.height;if(Math.max(w,h)>mx){const k=mx/Math.max(w,h);w=Math.round(w*k);h=Math.round(h*k)}const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(im,0,0,w,h);let q=.85,d=c.toDataURL("image/jpeg",q);while(d.length>1500000&&q>.4){q-=.1;d=c.toDataURL("image/jpeg",q)}URL.revokeObjectURL(u);ok(d)};im.onerror=()=>no(new Error("Could not read that image"));im.src=u})}
+let UPDATA="";
+function upMsg(t,c){const m=$("upM");m.textContent=t;m.className=c||""}
+function openUp(){$("upQ").textContent=QSHORT;$("upm").hidden=false;UPDATA="";$("upF").value="";$("upC").value="";$("upPrev").style.display="none";$("upGo").disabled=true;upMsg("It will show in the gallery once the organiser has approved it.");try{$("upN").value=localStorage.getItem("egc-photo-name")||""}catch(e){}}
+function gallery(){
+  const items=GAL.filter(g=>g.quarter==QUARTER);
+  $("ggrid").innerHTML=items.length?items.map((g,i)=>'<figure class="gp"><button type="button" data-g="'+i+'" aria-label="Open photo"><img loading="lazy" alt="'+esc(g.caption||"Photo from "+QSHORT)+'" src="'+gThumb(g.file,500)+'"></button>'+((g.caption||g.name)?'<figcaption>'+esc(g.caption||"")+(g.name?(g.caption?"<br>":"")+"by "+esc(g.name):"")+'</figcaption>':"")+'</figure>').join(""):'<p class="note">No photos yet. Be the first to add one.</p>';
+  $("ggrid").onclick=e=>{const b=e.target.closest("[data-g]");if(b)openLbx(items[+b.dataset.g])};
+  $("addPhoto").onclick=openUp;$("upX").onclick=()=>{$("upm").hidden=true};
+  $("upF").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{UPDATA=await shrinkImg(f,1400);$("upPrev").src=UPDATA;$("upPrev").style.display="block";$("upGo").disabled=false;upMsg("Ready to send.")}catch(x){upMsg(x.message,"bad")}};
+  $("upGo").onclick=async()=>{if(!UPDATA)return;$("upGo").disabled=true;upMsg("Sending\u2026");
+    try{try{localStorage.setItem("egc-photo-name",$("upN").value)}catch(e){}
+      const r=await fetch(DATA_CSV_URL.split("?")[0],{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"submitPhoto",quarter:QUARTER,dataUrl:UPDATA,name:$("upN").value,caption:$("upC").value})}),j=await r.json();
+      if(!j.ok)throw new Error(j.error||"Not sent");UPDATA="";$("upF").value="";$("upPrev").style.display="none";$("upC").value="";upMsg("Thanks! Your photo will appear once the organiser has approved it.","ok")}
+    catch(x){upMsg(x.message+" Please try again.","bad");$("upGo").disabled=false}}}
 function toast(t){const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",6000)}
 function loadImg(src){return new Promise(res=>{if(!src)return res(null);const i=new Image();i.onload=()=>res(i);i.onerror=()=>res(null);i.src=src})}
 async function makePic(o){
@@ -776,7 +813,7 @@ function pageSetup(){
   $("sunList").addEventListener("click",e=>{const b=e.target.closest("[data-share]");if(b)shareRound(+b.dataset.share);const q=e.target.closest("[data-pic]");if(q)picRound(+q.dataset.pic)});
 }
 /* ===== go ===== */
-heroChips();nowBox();fillWho();lb();race();places();nines();courses();scores();sundays();awards();quip();photos();news();pageSetup();
+heroChips();nowBox();fillWho();lb();race();places();nines();courses();scores();sundays();awards();quip();photos();news();gallery();pageSetup();
 $("foot").textContent=QSHORT+" · Order of Merit statistics · "+(MODE=="final"?"final results":"updated after round "+lastRound.n+" ("+fd(lastRound.date)+")")+" · only the weekly top 5 scores are recorded.";
 document.body.classList.remove("nojs");
 if("IntersectionObserver" in window){const io2=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io2.unobserve(e.target)}}),{rootMargin:"0px 0px -8% 0px"});document.querySelectorAll(".rv").forEach(el=>io2.observe(el))}else document.querySelectorAll(".rv").forEach(el=>el.classList.add("in"));
@@ -812,7 +849,7 @@ async function boot(){
   if(!DATA_CSV_URL){QSHORT="Order of Merit";$("qTitle").textContent="Order of Merit";return showNote("This page is not connected to the scores yet.")}
   let S;try{S=await (await fetch(DATA_CSV_URL.split("?")[0]+"?action=state&_="+Date.now())).json();if(!S.ok)throw 0}catch(e){$("qTitle").textContent="Order of Merit";return showNote("Could not load the scores. Please try again in a moment.")}
   const qp=new URLSearchParams(location.search).get("q");
-  ANN=S.announcements||[];
+  ANN=S.announcements||[];GAL=S.gallery||[];
   const lv=S.live.split(" "),pi=["Winter","Spring","Summer","Autumn"].indexOf(lv[0])-1,prevQ=pi<0?"Autumn "+(+lv[1]-1):["Winter","Spring","Summer","Autumn"][pi]+" "+lv[1];
   QUARTER=/^(Winter|Spring|Summer|Autumn) \d{4}$/.test(qp||"")?qp:(PAGE=="past"?prevQ:S.live);
   const sp=QUARTER.split(" "),si=["Winter","Spring","Summer","Autumn"].indexOf(sp[0]),yr=+sp[1];

@@ -9,7 +9,7 @@
  *
  * Deploy: Deploy > New deployment > Web app > Execute as: Me > Who has access: Anyone
  */
-const VERSION = '1.4';
+const VERSION = '1.5';
 const TZ = 'Europe/London';
 const SEASONS = ['Winter', 'Spring', 'Summer', 'Autumn'];
 const MONTH3 = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -24,9 +24,10 @@ const HEAD = {
   'Settings': ['key','value'],
   'Announcements': ['ID','Date','Title','Message'],
   'Payouts': ['Round ID','Date','Prize','Player','Amount','Paid'],
+  'Gallery': ['ID','Quarter','Date','Name','Caption','File ID','Status'],
   'Audit': ['When','Action','Detail']
 };
-const DATE_COLS = { 'Rounds': [3], 'Results': [2], 'Announcements': [2], 'Payouts': [2] };   // real dates, shown as dd/mm/yyyy
+const DATE_COLS = { 'Rounds': [3], 'Results': [2], 'Announcements': [2], 'Payouts': [2], 'Gallery': [3] };   // real dates, shown as dd/mm/yyyy
 const PUBLIC_TABS = ['Rounds','Results','Quarter Standings','Players','Settings','Announcements'];
 
 /* ---------- small helpers ---------- */
@@ -88,6 +89,10 @@ function champions_() {
   const o = {}, n = prefixed_('champnote_'), c = prefixed_('champion_');
   Object.keys(c).forEach(function (q) { o[q] = { player: c[q], note: n[q] || '' }; });
   return o;
+}
+function gallery_() {
+  return read_('Gallery').map(function (r) { return { id: num_(r[0]), quarter: String(r[1]), date: iso_(r[2]), name: String(r[3]), caption: String(r[4]), file: String(r[5]), status: String(r[6]) }; })
+    .filter(function (g) { return g.id; });
 }
 function heroModes_() {
   const o = {}; read_('Settings').forEach(function (r) { if (String(r[0]).indexOf('hero_') === 0) o[String(r[0]).slice(5)] = String(r[1]); });
@@ -154,6 +159,7 @@ function state_() {
     standings: read_('Quarter Standings').map(function (r) { return { quarter: r[0], pos: num_(r[1]), player: r[2], m: [num_(r[3]), num_(r[4]), num_(r[5])], total: num_(r[6]) }; }),
     photos: photos,
     heroes: ss_().getSheets().map(function (s) { return s.getSheetName(); }).filter(function (n) { return n.indexOf('Hero-') === 0; }),
+    gallery: gallery_().filter(function (g) { return g.status === 'approved'; }),
     heroModes: heroModes_(), champions: champions_(), photoUrls: prefixed_('photourl_'), heroUrls: prefixed_('herourl_') };
 }
 function csv_(vals) {
@@ -200,8 +206,10 @@ function checkCode_(code) {
 function doPost(e) {
   let d;
   try { d = JSON.parse(e.postData.contents); } catch (x) { return json_({ ok: false, error: 'Bad request.' }); }
-  const gate = checkCode_(d.code);
-  if (gate !== true) return json_({ ok: false, error: gate });
+  if (d.action !== 'submitPhoto') {
+    const gate = checkCode_(d.code);
+    if (gate !== true) return json_({ ok: false, error: gate });
+  }
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(25000);
@@ -214,6 +222,11 @@ function doPost(e) {
       case 'deletePhoto': out = deletePhoto_(String(d.quarter || '')); break;
       case 'addPlayer': out = addPlayer_(String(d.name || '')); break;
       case 'setActive': out = setActive_(String(d.name || ''), !!d.active); break;
+      case 'submitPhoto': out = submitPhoto_(d); break;
+      case 'adminAddPhoto': out = addPhoto_(String(d.quarter || ''), String(d.dataUrl || ''), String(d.name || ''), String(d.caption || ''), 'approved'); break;
+      case 'getGallery': out = { ok: true, items: gallery_() }; break;
+      case 'approvePhoto': out = approvePhoto_(num_(d.id)); break;
+      case 'deleteGalleryPhoto': out = deleteGalleryPhoto_(num_(d.id)); break;
       case 'getMoney': out = getMoney_(); break;
       case 'saveMoneyConfig': out = saveMoneyConfig_(d); break;
       case 'setPaid': out = setPaid_(num_(d.roundId), String(d.prize || ''), String(d.player || ''), !!d.paid); break;
@@ -403,6 +416,43 @@ function deleteAnnouncement_(id) {
   put_('Announcements', rows.filter(function (r) { return num_(r[0]) !== id; }));
   audit_('delete announcement', String(hit[2]));
   return { ok: true };
+}
+
+/* ---------- photo gallery: players send photos, the admin approves them ---------- */
+function galleryFolder_() { const it = DriveApp.getFoldersByName('Enville Golf Photos'); return it.hasNext() ? it.next() : DriveApp.createFolder('Enville Golf Photos'); }
+function addPhoto_(q, dataUrl, name, caption, status) {
+  if (!/^(Winter|Spring|Summer|Autumn) \d{4}$/.test(q)) return err_('Choose a quarter.');
+  const m = dataUrl.match(/^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/);
+  if (!m) return err_('The photo must be a JPEG image.');
+  if (m[1].length > 2400000) return err_('That photo is too large. Try a smaller one.');
+  name = name.trim().replace(/\s+/g, ' ').slice(0, 40); caption = caption.trim().slice(0, 120);
+  const file = galleryFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg', 'photo-' + q.replace(' ', '-') + '-' + new Date().getTime() + '.jpg'));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  const rows = read_('Gallery'), id = rows.reduce(function (mx, r) { return Math.max(mx, num_(r[0])); }, 0) + 1;
+  rows.push([id, q, today_(), name, caption, file.getId(), status]); put_('Gallery', rows);
+  audit_('photo ' + status, q + ' ' + (name || 'anonymous'));
+  return { ok: true, id: id, status: status };
+}
+function submitPhoto_(d) {
+  const cache = CacheService.getScriptCache(), n = num_(cache.get('photo_rate'));
+  if (n >= 10) return err_('A lot of photos have been sent in the last hour. Please try again later.');
+  cache.put('photo_rate', String(n + 1), 3600);
+  const out = addPhoto_(String(d.quarter || ''), String(d.dataUrl || ''), String(d.name || ''), String(d.caption || ''), 'pending');
+  if (out.ok) { try { MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Enville golf: a photo is waiting for approval', (String(d.name || '').trim() || 'Someone') + ' sent a photo for ' + d.quarter + '. Open the admin page > Photos to approve or delete it.'); } catch (e) {} }
+  return out;
+}
+function approvePhoto_(id) {
+  const rows = read_('Gallery'); let hit = false;
+  rows.forEach(function (r) { if (num_(r[0]) === id) { r[6] = 'approved'; hit = true; } });
+  if (!hit) return err_('That photo no longer exists.');
+  put_('Gallery', rows); audit_('photo approved', String(id)); return { ok: true, items: gallery_() };
+}
+function deleteGalleryPhoto_(id) {
+  const rows = read_('Gallery'), hit = rows.filter(function (r) { return num_(r[0]) === id; })[0];
+  if (!hit) return err_('That photo no longer exists.');
+  try { DriveApp.getFileById(String(hit[5])).setTrashed(true); } catch (e) {}
+  put_('Gallery', rows.filter(function (r) { return num_(r[0]) !== id; })); audit_('photo deleted', String(id));
+  return { ok: true, items: gallery_() };
 }
 
 /* ---------- money: entry fees and who is owed what (admin only) ---------- */
